@@ -19,6 +19,7 @@ En attendant le départ, chaque téléphone a dix boutons : danses, coups de pie
 - À la fin, le dernier de la partie reçoit un gage.
 
 ## Musique
+Chaque jeu a son propre morceau, le salon aussi : 64 en tout. Pour tous les écouter, ouvre l'adresse du jeu suivie de « /musiques ».
 Clique une fois sur l’écran de la TV : les navigateurs bloquent le son avant le premier clic. Le bouton haut-parleur règle le volume (fort, doux, coupé).
 
 ## Un seul jeu, seul ou à plusieurs

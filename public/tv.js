@@ -457,20 +457,14 @@ function jukebox(name, o = {}) { song = [name, o]; if (!audio || audio.state !==
 function wakeAudio() { try { audio ||= new AudioContext(); audio.resume().then(() => { if (song) jukebox(...song); document.querySelectorAll('.sound').forEach(b => { b.outerHTML = soundButton(); }); }); } catch {} }
 ['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { if (!audio || audio.state !== 'running') wakeAudio(); }));
 document.addEventListener('click', e => { const b = e.target.closest('.sound'); if (!b) return; if (!b.textContent.includes("🔈")) { volume = (volume + 2) % 3; store.set('volume', volume); music?.volume(LOUD[volume]); b.outerHTML = soundButton(); } });
-// Chaque jeu a son air : un thème par famille, dans un ton et à une vitesse propres à l'épreuve.
-const AIR = { jass: ['salon', { shift: -4, rate: 0.82 }], dino: ['jeu'], fruit: ['jeu', { shift: 2 }], rocket: ['jeu', { shift: -3, rate: 1.08 }], stack: ['jeu', { shift: -5, rate: 0.86 }], simon: ['salon', { shift: 5, rate: 1.15 }], mole: ['rigolo', { rate: 1.22 }], stroop: ['rigolo', { shift: 3, rate: 1.15 }], calc: ['jeu', { shift: 4, rate: 1.05 }], tap: ['kart', { shift: -2, rate: 1.05 }], reflex: ['question', { shift: -4, rate: 0.8 }], chrono: ['question', { shift: 3, rate: 0.9 }],
-  snake: ['jeu', { shift: -4, rate: 0.95 }], brick: ['kart', { shift: -3, rate: 0.95 }], catch: ['rigolo', { shift: 2, rate: 1.1 }], drunk: ['salon', { shift: -3, rate: 1.08 }], jump: ['jeu', { shift: 3 }], pairs: ['question', { shift: 4, rate: 1.05 }], bouncer: ['duel', { shift: 3, rate: 0.95 }], hoops: ['rigolo', { shift: -2, rate: 1.15 }], bomb: ['roue', { rate: 1.05 }],
-  sumo: ['duel', { rate: 1.02 }], light: ['question', { shift: 2, rate: 1.12 }], tron: ['jeu', { shift: -2, rate: 1.1 }], heli: ['duel', { shift: 3, rate: 1.08 }], hill: ['jeu', { shift: 2, rate: 1.05 }], zombie: ['question', { shift: -4, rate: 1.25 }], derby: ['kart', { shift: -4 }], fall: ['rigolo', { shift: 3, rate: 1.2 }], ice: ['salon', { shift: 5, rate: 1.18 }], lava: ['duel', { shift: -3, rate: 1.12 }], foot: ['kart', { shift: 3 }], snakes: ['jeu', { shift: -5, rate: 1.05 }], archer: ['duel', { shift: -1 }],
-  draw: ['rigolo', { shift: 1 }], punch: ['salon', { shift: 2, rate: 1.05 }], mime: ['kart', { shift: -1, rate: 0.95 }], four: ['question', { shift: -3 }],
-  quiz: ['question'], estimate: ['question', { shift: 2 }], vote: ['rigolo'], never: ['rigolo', { shift: -3, rate: 0.95 }], dilemma: ['salon', { shift: 3, rate: 1.12 }], count: ['question', { shift: 5, rate: 1.08 }], bluff: ['question', { shift: -2, rate: 1.1 }], author: ['salon', { shift: -2 }], spy: ['question', { shift: -5, rate: 0.92 }], dare: ['duel', { shift: -2, rate: 0.9 }], seven: ['kart', { shift: 3 }], curse: ['question', { shift: -7, rate: 0.85 }],
-  rps: ['duel'], tug: ['duel', { shift: 2, rate: 1.15 }], cowboy: ['duel', { shift: -4, rate: 0.8 }], penalty: ['jeu', { shift: -2, rate: 0.95 }], pong: ['jeu', { shift: 5 }] };
+// Chaque jeu a son morceau, qui porte le nom de l'épreuve ; un moment de la soirée, un morceau
 function pickSong(s) {
   if (!midnight.hidden) return jukebox('victoire');
-  if (s.phase === 'lobby' || s.phase === 'scores') return jukebox('salon');
-  if (s.phase === 'end') return s.finale?.step === 'podium' ? (song[0] === 'victoire' ? 0 : jukebox('roue', { rate: 0.8 })) : s.finale?.step === 'shame' ? jukebox('honte') : jukebox('salon');
-  if (s.phase === 'drinks') return s.bar?.step === 'wheels' ? jukebox('roue') : jukebox('rigolo', { shift: 2, rate: 1.1 });
-  if (s.round?.type === 'kart') return jukebox('kart', s.phase === 'play' ? {} : { rate: 0.8 });
-  const a = AIR[s.round?.type === 'duel' ? (s.round.game === 'draw' ? 'cowboy' : s.round.game) : s.round?.type]; if (a) jukebox(a[0], a[1]);
+  if (s.phase === 'lobby') return jukebox('lobby');
+  if (s.phase === 'scores') return jukebox('scores');
+  if (s.phase === 'end') { const f = s.finale?.step; return f === 'podium' ? (song[0] === 'victoire' ? 0 : jukebox('podium')) : f === 'shame' ? jukebox('honte') : jukebox('generique'); }
+  if (s.phase === 'drinks') return jukebox(s.bar?.step === 'wheels' ? 'roue' : 'sante');
+  const type = s.round?.type === 'duel' ? (s.round.game === 'draw' ? 'cowboy' : s.round.game) : s.round?.type; if (Music.names.includes(type)) jukebox(type, type === 'kart' && s.phase !== 'play' ? { rate: 0.8 } : {});
 }
 
 // ---------- Minuit ----------

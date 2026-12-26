@@ -699,6 +699,7 @@ const FILES = new Map(fs.readdirSync(path.join(__dirname, 'public')).map(f => [`
 // L'adresse du site ouvre le salon sur grand écran ; le QR code mène à la page des téléphones
 for (const p of ['/', '/tv']) FILES.set(p, FILES.get('/tv.html'));
 FILES.set('/jouer', FILES.get('/index.html'));
+FILES.set('/musiques', FILES.get('/musiques.html')); // pour écouter tous les morceaux
 // Moteur 3D des karts et du garage.
 const THREE_DIR = path.dirname(require.resolve('three'));
 for (const f of ['three.module.js', 'three.core.js']) FILES.set(`/${f}`, path.join(THREE_DIR, f));
