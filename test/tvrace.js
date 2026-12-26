@@ -1,0 +1,18 @@
+// Joue le rôle de l'écran TV pendant une course : calcule la course en accéléré et prévient le serveur.
+const { KartRace } = require('../public/race.js');
+module.exports = send => {
+  let race = null, timer = null, idx = -1; const seen = { pads: 0, off: 0, races: [] };
+  const stop = () => { clearInterval(timer); race = null; };
+  return { seen, on(m) {
+    if (m.t === 'pad' && race) { seen.pads++; if (m.off !== undefined) { seen.off++; race.away(m.id, m.off); } else race.input(m.id, m); }
+    if (m.t !== 'state') return;
+    if (m.phase !== 'play' || m.round.type !== 'kart') return stop();
+    if (race && idx === m.idx) return;
+    stop(); idx = m.idx; race = KartRace.make(m.racers); seen.races.push(m.racers); const sent = new Map();
+    timer = setInterval(() => {
+      for (let i = 0; i < 240 && !race.over; i++) race.step();
+      const d = race.karts.filter(k => !k.bot).map(k => [k.id, race.dash(k)]).filter(([id, x]) => { const s = JSON.stringify(x), n = sent.get(id) !== s; sent.set(id, s); return n; });
+      send({ t: 'race', d, r: race.results(), over: race.over || undefined }); if (race.over) stop();
+    }, 25);
+  } };
+};

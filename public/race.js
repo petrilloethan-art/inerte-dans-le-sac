@@ -1,0 +1,172 @@
+// La course : conduite, objets, robots. Elle tourne sur l'écran TV, sans aller-retour avec le serveur,
+// donc les karts ne peuvent ni sauter ni se figer. Les téléphones envoient seulement « gauche, droite, objet ».
+(function (root) {
+const C = (typeof module === 'object' ? require('./circuit.js') : root).circuit();
+const DT = 1 / 60, { L, HALF, WALL, LAPS, mod } = C;
+const VMAX = 36, INTRO = 7.5, LIMIT = 240, AFTER_FIRST = 30;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), toward = (v, to, by) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
+const gap = (a, b) => { const d = mod(a - b, L); return d > L / 2 ? d - L : d; }; // écart signé sur la boucle
+
+// Un petit plus par véhicule : kart, moto, quad, voiture, baignoire
+const PERKS = [{ charge: 1.35 }, { turn: 1.1, mass: 0.6 }, { rough: 0.94 }, { mass: 1.8, vmax: 1.01 }, { calm: 0.7 }].map(p => ({ charge: 1, turn: 1, mass: 1, rough: 0.8, vmax: 1, calm: 1, ...p }));
+const BOT = [{ v: 0.885, wob: 3.6, see: 0.35, wait: [2, 6] }, { v: 0.94, wob: 1.8, see: 0.7, wait: [1, 4] }, { v: 0.985, wob: 0.6, see: 0.97, wait: [0.5, 2] }];
+
+class Race {
+  // racers : [{ id, bot, level, look }]
+  constructor(racers, { laps = LAPS, rnd = Math.random } = {}) {
+    Object.assign(this, { laps, rnd, t: -INTRO, over: false, endAt: null, firstHuman: null, events: [], bananas: [], missiles: [], bombs: [], uid: 0 });
+    this.karts = racers.map((r, i) => ({
+      i, id: r.id, bot: !!r.bot, level: clamp(r.level | 0, 0, 2), away: false, ...PERKS[mod(r.look?.ride | 0, PERKS.length)],
+      s: -7 - Math.floor(i / 2) * 7, x: i % 2 ? 4.2 : -4.2, psi: 0, v: 0, h: 0, vh: 0, dir: 0, st: 0, push: 0, rub: false,
+      item: null, roll: 0, next: null, boost: 0, spin: 0, safe: 0, shield: 0, charge: 0, done: null, by: null, rank: i + 1, lane: (rnd() - 0.5) * 7, form: 0.975 + rnd() * 0.045, seed: rnd() * 99, useAt: 0, p: { s: 0, x: 0, psi: 0, h: 0 },
+    }));
+    this.karts.forEach(k => this.keep(k));
+    this.boxes = C.boxes.map(() => -99); this.barrels = C.barrels.map(() => -99); // heure de retour
+  }
+  keep(k) { k.p.s = k.s; k.p.x = k.x; k.p.psi = k.psi; k.p.h = k.h; }
+  kart(id) { return this.karts.find(k => k.id === id); }
+  input(id, { d, item } = {}) {
+    const k = this.kart(id); if (!k) return;
+    if (d === -1 || d === 0 || d === 1) k.dir = d;
+    if (item === true) this.use(k);
+  }
+  // Téléphone déconnecté : un robot tient le volant jusqu'à son retour.
+  away(id, off) { const k = this.kart(id); if (k && k.away !== off) { k.away = off; k.dir = 0; } }
+  say(type, k, more) { this.events.push({ type, k: k ? k.i : null, ...more }); }
+
+  ranking() { return [...this.karts].sort((a, b) => (a.done ?? 1e9) - (b.done ?? 1e9) || b.s - a.s); }
+  use(k) {
+    if (!k.item || this.t < 0 || k.done !== null || k.spin > 0) return;
+    const item = k.item, thing = o => ({ id: ++this.uid, by: k.i, t: this.t, s: k.s, x: k.x, ...o });
+    k.item = null; k.useAt = 0;
+    const foe = reach => this.karts.filter(o => o !== k && o.done === null && o.s > k.s && o.s - k.s < reach).sort((a, b) => a.s - b.s)[0];
+    if (item === 'boost') { k.boost = Math.max(k.boost, 2); this.say('boost', k); }
+    else if (item === 'shield') { k.shield = 9; this.say('shield', k); }
+    else if (item === 'banana') { for (const dx of [-3, 0, 3]) this.bananas.push(thing({ s: k.s - 5 - Math.abs(dx) / 2, x: clamp(k.x + dx, -HALF, HALF) })); this.say('drop', k); if (this.bananas.length > 36) this.bananas.splice(0, 3); }
+    else if (item === 'missile') { this.missiles.push(thing({ s: k.s + 4, foe: foe(260)?.i ?? null })); this.say('fire', k); }
+    else if (item === 'bomb') { const o = foe(110); this.bombs.push(thing({ from: k.s, fromX: k.x, to: o ? o.s + o.v * 0.95 : k.s + k.v + 26, toX: o ? o.x : k.x, h: 0 })); this.say('fire', k); }
+  }
+  hit(k, why, by = null) {
+    if (k.safe > 0 || k.done !== null) return false;
+    if (k.shield > 0) { k.shield = 0; k.safe = 1; this.say('block', k); return true; }
+    k.spin = k.calm; k.safe = 2.6; k.boost = 0; k.charge = 0; k.v *= 0.45; k.by = by; this.say('hit', k, { why, by });
+    return true;
+  }
+  // En tête : de quoi se défendre. Derrière : de quoi remonter.
+  loot(k) {
+    const n = this.karts.length, b = n > 1 ? (k.rank - 1) / (n - 1) : 0.4;
+    const w = { banana: 3 - 2 * b, shield: 2.4 - 1.4 * b, boost: 1.4 + 2.4 * b, missile: k.rank > 1 ? 1.2 + b : 0, bomb: k.rank > 1 ? 1.4 + b * 0.6 : 0 };
+    let r = this.rnd() * Object.values(w).reduce((a, c) => a + c);
+    for (const [name, v] of Object.entries(w)) if ((r -= v) <= 0) return name;
+    return 'boost';
+  }
+
+  // ----- Robots : ils visent une trajectoire et tournent le volant comme un joueur -----
+  brain(k) {
+    const B = BOT[k.bot ? k.level : 1], ahead = 13 + k.v * 0.35, bend = C.k(k.s + ahead), t = this.t;
+    let aim = clamp(bend * 230, -6, 6) + k.lane * (Math.abs(bend) > 0.01 ? 0.3 : 1) + Math.sin(t * 0.7 + k.seed) * B.wob;
+    if (!k.item && !k.roll) { let best = 1e9; C.boxes.forEach((o, i) => { const d = gap(o.s, k.s); if (d > 3 && d < 38 && this.boxes[i] <= t && Math.abs(o.x - k.x) < best) { best = Math.abs(o.x - k.x); aim = o.x; } }); }
+    const block = [], see = (o, x) => { const d = gap(o.s, k.s); if (d > 1 && d < 34 && Math.abs(Math.sin(o.s * 7.3 + k.seed)) < B.see) block.push(x); };
+    C.barrels.forEach((o, i) => { if (this.barrels[i] <= t) see(o, o.x); }); C.cows.forEach(o => see(o, C.cowX(o, t + gap(o.s, k.s) / Math.max(10, k.v)))); this.bananas.forEach(o => see(o, o.x));
+    if (block.length) { const free = x => Math.min(...block.map(b => Math.abs(b - x))); if (free(aim) < 3.6) aim = [-8, -6, -4, -2, 0, 2, 4, 6, 8].sort((a, b) => Math.min(4.5, free(b)) - Math.min(4.5, free(a)) || Math.abs(a - aim) - Math.abs(b - aim))[0]; }
+    aim = clamp(aim, -HALF + 1.5, HALF - 1.5);
+    if (k.item && t > 0) { if (!k.useAt) k.useAt = t + B.wait[0] + this.rnd() * (B.wait[1] - B.wait[0]); else if (t > k.useAt) this.use(k); }
+    return clamp((Math.atan2(aim - k.x, ahead) - k.psi) * 4 + C.k(k.s + 3) * k.v * 0.36, -1, 1);
+  }
+
+  step() {
+    const t = (this.t += DT), live = this.karts;
+    for (const k of live) this.keep(k);
+    if (t < 0) return;
+    const order = this.ranking(), lead = order.find(k => k.done === null)?.s ?? 0;
+    order.forEach((k, i) => { k.rank = i + 1; });
+    for (const k of live) {
+      for (const c of ['boost', 'spin', 'safe', 'shield']) if (k[c] > 0) k[c] = Math.max(0, k[c] - DT);
+      if (k.roll > 0 && (k.roll -= DT) <= 0) { k.roll = 0; k.item = k.next; this.say('item', k); }
+      const auto = k.bot || k.away || k.done !== null, air = k.h > 0 || k.vh > 0, bend = C.k(k.s), off = !air && Math.abs(k.x) > HALF;
+      // Vitesse
+      let want = VMAX * k.vmax * (1 + clamp((lead - k.s) / 900, 0, 0.09));
+      if (k.bot) want *= BOT[k.level].v * k.form;
+      if (k.done !== null) want = VMAX * 0.6;
+      if (k.boost) want *= 1.36; else if (off) want *= k.rough;
+      if (k.rub && !k.boost) want *= 0.86;
+      if (k.spin) want = 13;
+      if (!air) k.v = toward(k.v, want, (want > k.v ? (k.boost ? 42 : 13 + 14 * (1 - k.v / VMAX)) : k.spin ? 60 : 16) * DT);
+      // Volant : progressif, avec une aide qui garde le kart dans le sens de la route
+      const ask = k.spin ? 0 : auto ? this.brain(k) : k.dir;
+      k.st = toward(k.st, ask, (ask === 0 || ask * k.st < 0 ? 9 : 5.5) * DT);
+      const grip = air ? 0.35 : 1, sdot = k.v * Math.cos(k.psi) / clamp(1 - bend * k.x, 0.6, 1.5);
+      k.psi += (k.st * 1.25 * k.turn * grip * Math.min(1, k.v / 14) - (1 - 0.6) * bend * sdot * (air ? 0.4 : 1) - k.psi * (k.spin ? 6 : ask ? 1.25 : 3)) * DT;
+      k.psi = clamp(k.psi, -0.62, 0.62);
+      k.x += (k.v * Math.sin(k.psi) + k.push) * DT; k.push = toward(k.push, 0, 26 * DT);
+      k.s += sdot * DT;
+      // Murets : on glisse le long, on n'y reste jamais collé
+      k.rub = false;
+      if (Math.abs(k.x) > WALL - 1.6) {
+        const side = Math.sign(k.x), blow = side * Math.sin(k.psi) * k.v + side * k.push; k.x = side * (WALL - 1.6);
+        if (blow > 0) { if (blow > 7) { this.say('bump', k, { side }); k.v *= 1 - Math.min(0.25, blow / 90); } k.psi = Math.min(0, k.psi * side) * side - side * Math.min(0.1, blow * 0.008); k.push = 0; k.rub = true; }
+      }
+      // Saut
+      if (air) { k.vh -= 25 * DT; k.h += k.vh * DT; if (k.h <= 0) { k.h = 0; k.vh = 0; this.say('land', k); if (!k.spin) k.boost = Math.max(k.boost, 0.45); } }
+      // Arrivée
+      if (k.done === null && k.s >= this.laps * L) { k.done = t; k.item = null; k.roll = 0; this.say('done', k); if (!k.bot) this.firstHuman ??= t; }
+      if (k.done !== null) continue;
+      // Virage bien tenu : le petit turbo se charge, il part quand on relâche
+      const held = !air && !off && !k.spin && Math.abs(k.st) > 0.4 && Math.sign(bend) === Math.sign(k.st) && Math.abs(bend) > 0.008;
+      if (held) { const was = k.charge; k.charge = Math.min(1, k.charge + DT / 1.15 * k.charge0); if (was < 1 && k.charge >= 1) this.say('ready', k); }
+      else if (k.charge >= 1 && Math.abs(k.st) < 0.4 && !k.spin) { k.charge = 0; k.boost = Math.max(k.boost, 0.9); this.say('mini', k); }
+      else if (k.charge > 0) k.charge = k.spin || off ? 0 : Math.max(0, k.charge - DT * 0.7);
+      const touch = (o, len, wide, x = o.x) => Math.abs(gap(o.s, k.s)) < len && Math.abs(x - k.x) < wide;
+      C.boxes.forEach((o, i) => { if (this.boxes[i] <= t && k.h < 3 && touch(o, 2, 2.1)) { this.boxes[i] = t + 2.5; this.say('box', k, { i }); if (!k.item && !k.roll) { k.roll = 0.9; k.next = this.loot(k); } } });
+      if (air) continue;
+      if (C.pads.some(o => touch(o, 2.6, 3))) { if (k.boost < 0.6) this.say('boost', k); k.boost = Math.max(k.boost, 1); }
+      if (C.ramps.some(o => touch(o, 1.6, 4.4))) { k.vh = 10.5; k.h = 1.2; k.v = Math.max(k.v, VMAX * 0.95); this.say('jump', k); continue; }
+      C.barrels.forEach((o, i) => {
+        if (this.barrels[i] > t || !touch(o, 1.9, 2.3)) return;
+        this.barrels[i] = t + 7; this.say('crash', k, { i });
+        if (k.shield) k.shield = 0; else if (!k.boost && !k.safe) k.v *= 0.5;
+      });
+      for (const o of C.cows) if (touch(o, 2.3, 2.5, C.cowX(o, t))) this.hit(k, 'cow');
+      const b = this.bananas.findIndex(o => touch(o, 1.9, 1.9) && !(o.by === k.i && t - o.t < 1));
+      if (b >= 0) { const o = this.bananas[b]; if (this.hit(k, 'banana', o.by)) this.bananas.splice(b, 1); }
+    }
+    // Les karts se poussent en douceur
+    for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+      const a = live[i], b = live[j], ds = gap(b.s, a.s), dx = b.x - a.x;
+      if (Math.abs(ds) > 4.2 || Math.abs(dx) > 3.6 || Math.abs(a.h - b.h) > 2 || a.done !== null || b.done !== null) continue;
+      const m = a.mass + b.mass, side = dx >= 0 ? 1 : -1, f = 3.6 - Math.abs(dx);
+      a.push -= side * f * 60 * DT * b.mass / m * 2; b.push += side * f * 60 * DT * a.mass / m * 2;
+      a.push = clamp(a.push, -9, 9); b.push = clamp(b.push, -9, 9);
+      const back = ds > 0 ? a : b, front = ds > 0 ? b : a; if (Math.abs(dx) < 1.8 && back.v > front.v) { const dv = (back.v - front.v) * 0.12; back.v -= dv; front.v += dv * 0.7; }
+    }
+    this.missiles = this.missiles.filter(m => {
+      m.ps = m.s; m.px = m.x; m.s += 66 * DT;
+      const foe = live[m.foe]; if (foe && foe.done === null && Math.abs(gap(foe.s, m.s)) < 70) m.x = toward(m.x, foe.x, 17 * DT); else m.x = toward(m.x, clamp(m.x, -7, 7), 10 * DT);
+      const got = live.find(k => k.i !== m.by && k.done === null && Math.abs(gap(k.s, m.s)) < 2.6 && Math.abs(k.x - m.x) < 2.2 && k.h < 3);
+      if (got && this.hit(got, 'missile', m.by)) { this.say('boom', null, { s: m.s, x: m.x }); return false; }
+      return t - m.t < 6;
+    });
+    this.bombs = this.bombs.filter(b => {
+      const u = (t - b.t) / 1; b.s = b.from + (b.to - b.from) * u; b.x = b.fromX + (b.toX - b.fromX) * u; b.h = 1 + 40 * u * (1 - u);
+      if (u < 1) return true;
+      this.say('boom', null, { s: b.to, x: b.toX, big: true });
+      for (const k of live) if (k.i !== b.by && Math.abs(gap(k.s, b.to)) < 7.5 && Math.abs(k.x - b.toX) < 5.5) this.hit(k, 'bomb', b.by);
+      return false;
+    });
+    // Fin : tous les humains sont arrivés, ou 30 s après le premier d'entre eux
+    const humans = live.filter(k => !k.bot);
+    if (this.endAt === null && ((humans.length ? humans : live).every(k => k.done !== null) || t > LIMIT || (this.firstHuman !== null && t - this.firstHuman > AFTER_FIRST))) this.endAt = t + 3.5;
+    if (this.endAt !== null && t >= this.endAt) this.over = true;
+  }
+  lap(k) { return clamp(Math.floor(k.s / L) + 1, 1, this.laps); }
+  // Ce que montre la manette
+  dash(k) { return { rank: k.rank, of: this.karts.length, item: k.item, roll: k.roll > 0, spin: k.spin > 0, by: k.spin > 0 ? k.by : null, boost: k.boost > 0, aim: this.missiles.some(m => m.foe === k.i), done: k.done !== null, go: this.t >= 0 }; }
+  results() {
+    const time = v => { const d = Math.round(v * 10); return `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, '0')},${d % 10}`; };
+    return this.ranking().map((k, i) => ({ id: k.id, place: i, label: k.done !== null ? time(k.done) : `tour ${this.lap(k)}` }));
+  }
+}
+// « charge » sert de jauge : on garde la vitesse de charge du véhicule à part.
+const make = (racers, o) => { const r = new Race(racers, o); r.karts.forEach(k => { k.charge0 = PERKS[mod(racers[k.i].look?.ride | 0, PERKS.length)].charge; k.charge = 0; }); return r; };
+root.KartRace = { make, DT, INTRO, VMAX, gap };
+})(typeof module === 'object' ? module.exports : window);

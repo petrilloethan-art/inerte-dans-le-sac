@@ -1,0 +1,167 @@
+// Outils partagés entre l'écran TV et les téléphones.
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = n => Number(n).toLocaleString('fr-FR');
+const amount = (n, unit) => (unit ? `${nf(n)} ${unit}` : String(n)); // sans unité = une année
+const secs = ms => (ms / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' s';
+const LETTERS = ['A', 'B', 'C', 'D'];
+const RULES = {
+  quiz: ['Quiz', 'Réponds juste, et vite.'],
+  estimate: ['Estimation', 'Le plus proche gagne.'],
+  vote: ['Vote', 'Vote pour quelqu’un. Le plus voté boit.'],
+  never: ['Je n’ai jamais', 'Si tu l’as déjà fait, tu bois. Sinon, savoure.'],
+  dilemma: ['Choisis ton camp', 'La majorité est tranquille, la minorité boit.'],
+  kart: ['Karts 3D', 'Tout se passe sur la TV. Ton téléphone est la manette : gauche, droite, et le bouton objet.'],
+  dino: ['Dino', 'Touche l’écran pour sauter. Reste appuyé pour sauter plus haut.'],
+  fruit: ['Fruits tranchés', 'Glisse ton doigt sur les fruits. Trois bombes et c’est fini.'],
+  rocket: ['Fusée', 'Touche l’écran pour monter et passe entre les obstacles.'],
+  stack: ['La tour', 'Touche l’écran pour poser chaque bloc bien au-dessus du précédent.'],
+  simon: ['Mémoire', 'Regarde la suite de couleurs, puis répète-la.'],
+  mole: ['Tape-taupe', 'Tape les taupes. Surtout pas les chats !'],
+  stroop: ['Couleurs piégées', 'Choisis la couleur du texte, pas le mot écrit.'],
+  calc: ['Calcul éclair', 'Enchaîne le plus de calculs justes possible.'],
+  count: ['Combien d’entre nous ?', 'Réponds en secret, puis devine le total. Personne ne saura qui a dit quoi.'],
+  bluff: ['Bluff', 'Invente une fausse réponse crédible, puis trouve la vraie parmi les mensonges.'],
+  author: ['Qui l’a écrit ?', 'Chacun répond anonymement. À toi de démasquer les auteurs.'],
+  spy: ['L’imposteur', 'Vous avez tous le même mot, sauf une personne qui ne le sait pas. Décrivez-le sans trop en dire.'],
+  dare: ['Vérité ou action', 'Une personne sur la sellette. Le joker est toujours permis.'],
+  seven: ['7 secondes', 'Trois réponses à voix haute en sept secondes. Le groupe juge.'],
+  curse: ['Règle maudite', 'Elle s’applique pendant les trois prochaines épreuves.'],
+  duel: ['Duel', ''],
+  reflex: ['Réflexe', 'Appuie dès que ça passe au vert. Pas avant !'],
+  tap: ['Course de pouces', 'Tapote le plus vite possible pendant 10 secondes.'],
+  chrono: ['Chrono aveugle', 'Appuie pile au bon moment. Le compteur va disparaître.'],
+};
+
+// Unité affichée pour les jeux à score : [singulier, pluriel]
+const UNITS = { dino: ['m', 'm'], fruit: ['point', 'points'], rocket: ['porte', 'portes'], stack: ['étage', 'étages'], simon: ['couleur', 'couleurs'], mole: ['taupe', 'taupes'], stroop: ['bonne réponse', 'bonnes réponses'], calc: ['calcul', 'calculs'] };
+const scoreText = (type, n) => `${nf(n)} ${UNITS[type][n > 1 ? 1 : 0]}`;
+
+const DUEL = {
+  rps: ['Pierre-feuille-ciseaux', 'Deux manches gagnantes.'],
+  tug: ['Tir à la corde', 'Tapotez le plus vite possible pour faire tomber l’autre.'],
+  draw: ['Duel de cow-boys', 'Dégainez au signal. Trop tôt, et c’est perdu.'],
+  penalty: ['Tirs au but', 'Chacun tire et garde à tour de rôle.'],
+  pong: ['Pong', 'Premier à trois points.'],
+};
+const ITEMS = { boost: ['🚀', 'Turbo'], shield: ['🛡️', 'Bouclier'], banana: ['🍌', 'Banane'], missile: ['🎯', 'Missile'], bomb: ['💣', 'Bombe'] };
+const HANDS = ['✊', '✋', '✌️'], SIDES = ['Gauche', 'Centre', 'Droite'];
+
+const sipText = n => `${n} gorgée${n > 1 ? 's' : ''}`;
+
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+// Connexion qui se rétablit toute seule (téléphone verrouillé, Wi-Fi coupé, serveur redémarré).
+function connect(onOpen, onMessage) {
+  let ws, stopped = false, last = Date.now(), pinged = 0;
+  const open = () => {
+    if (stopped) return;
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+    ws.onopen = () => { last = Date.now(); $('#offline').hidden = true; onOpen(); };
+    ws.onmessage = e => { last = Date.now(); const m = JSON.parse(e.data); if (m.t !== 'pong') onMessage(m); else if (pinged) { const r = performance.now() - pinged; pinged = 0; api.rtt = api.rtt * 0.7 + Math.min(500, r) * 0.3; } };
+    ws.onclose = () => { if (!stopped) { $('#offline').hidden = false; setTimeout(open, 1500); } };
+  };
+  const api = {
+    rtt: 60, // aller-retour vers le serveur, en ms
+    ping: () => { pinged = performance.now(); api.send({ t: 'ping' }); },
+    send: m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); },
+    stop: () => { stopped = true; ws?.close(); },
+  };
+  // Ce signal régulier évite aussi que l'hébergeur gratuit mette le jeu en veille.
+  setInterval(() => { api.send({ t: 'ping' }); if (Date.now() - last > 35e3) ws?.close(); }, 12e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) api.send({ t: 'ping' }); });
+  open();
+  return api;
+}
+
+async function keepAwake() {
+  try { await navigator.wakeLock?.request('screen'); } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+
+function confetti(duration = 4000) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas');
+  c.className = 'confetti';
+  document.body.append(c);
+  const g = c.getContext('2d');
+  c.width = innerWidth; c.height = innerHeight;
+  const colors = ['#dcaa56', '#cf7a68', '#92b088', '#90b6c5', '#f1efe8'];
+  const bits = Array.from({ length: 160 }, () => ({
+    x: Math.random() * c.width, y: -Math.random() * c.height, s: 5 + Math.random() * 9, v: 2 + Math.random() * 4,
+    a: Math.random() * 6, w: Math.random() * 0.2 - 0.1, k: colors[Math.floor(Math.random() * colors.length)],
+  }));
+  const end = performance.now() + duration;
+  (function frame(t) {
+    g.clearRect(0, 0, c.width, c.height);
+    for (const b of bits) {
+      b.y += b.v; b.x += Math.sin(b.a); b.a += b.w;
+      if (b.y > c.height && t < end) b.y = -20;
+      g.save(); g.translate(b.x, b.y); g.rotate(b.a); g.fillStyle = b.k; g.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); g.restore();
+    }
+    if (t < end + 2500) requestAnimationFrame(frame); else c.remove();
+  })(performance.now());
+}
+
+const face = look => avatarSVG(look, 'head');
+const body = look => avatarSVG(look, 'body');
+
+// ---------- Un seul jeu ----------
+function mountQuick(el, o) {
+  const q = { bots: 3, level: 1, ...(store.get('quick') || {}) }, alone = o.humans < 2, scroll = el.querySelector('.setup-body')?.scrollTop || 0;
+  const grid = list => `<div class="cards">${list.map(g => `<button type="button" class="card go" data-g="${g.id}"><i>${g.icon}</i><b>${esc(g.name)}</b><small>${esc(g.desc)}</small></button>`).join('')}</div>`;
+  const robots = `<section><h3>Combien de robots ?</h3><div class="step-in"><button type="button" data-n="-1" aria-label="Moins" ${q.bots <= 1 ? 'disabled' : ''}>−</button><output>${q.bots}</output><button type="button" data-n="1" aria-label="Plus" ${q.bots >= 9 ? 'disabled' : ''}>+</button></div></section>
+    <section><h3>Leur niveau</h3><div class="seg">${['Facile', 'Moyen', 'Fort'].map((n, i) => `<button type="button" data-l="${i}" aria-pressed="${q.level === i}"><b>${n}</b></button>`).join('')}</div></section>`;
+  el.innerHTML = `<div class="setup-head"><h2>Un seul jeu</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
+    <div class="setup-body">${o.humans ? alone ? `<div class="solo">${robots}</div>` : `<p class="hint">Vous êtes ${o.humans} : vous jouez entre vous, sans robots.</p>` : '<p class="hint">Rejoins d’abord la partie avec ton téléphone.</p>'}
+      <section><h3>Touche un jeu pour le lancer</h3>${grid(o.catalog.minis)}</section>
+      <section><h3>Duels</h3>${alone ? '<p class="hint">Tu affrontes un robot. Les autres parient.</p>' : ''}${grid(o.catalog.duels)}</section></div>`;
+  el.querySelector('.setup-body').scrollTop = scroll;
+  if (!o.humans) el.querySelectorAll('.go').forEach(b => { b.disabled = true; });
+  el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.act) return o.onClose();
+    if (d.g) return o.onPlay({ t: 'quick', game: d.g, bots: q.bots, level: q.level });
+    if (d.n) q.bots = Math.min(9, Math.max(1, q.bots + +d.n)); else if (d.l) q.level = +d.l; else return;
+    store.set('quick', q); mountQuick(el, o);
+  };
+}
+
+// ---------- Menu du meneur (identique sur la TV et sur son téléphone) ----------
+const SPICY = [['Aucun', 'Tout public'], ['Coquin', 'Flirt et relations'], ['Chaud', 'Vie intime'], ['Très cru', 'Sans filtre']];
+function mountSetup(el, o) {
+  const s = o.settings, on = (list, id) => list.includes(id), scroll = el.querySelector('.setup-body')?.scrollTop || 0;
+  const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(([v, n, d]) => `<button type="button" data-v='${JSON.stringify(v)}' aria-pressed="${s[key] === v}"><b>${n}</b>${d ? `<small>${d}</small>` : ''}</button>`).join('')}</div>`;
+  const grid = (key, items) => `<div class="cards" data-list="${key}">${items.map(i => `<button type="button" class="card" data-id="${i.id}" aria-pressed="${on(s[key], i.id)}"><i>${i.icon}</i><b>${esc(i.name)}</b><small>${i.desc ? esc(i.desc) : `${i.count} questions`}</small></button>`).join('')}</div>`;
+  const head = (t, key, items) => `<header><h3>${t}</h3><button type="button" class="link" data-all="${key}" data-ids="${items.map(i => i.id).join()}">${items.every(i => on(s[key], i.id)) ? 'Tout retirer' : 'Tout choisir'}</button></header>`;
+  el.innerHTML = `<div class="setup-head"><h2>Prépare la partie</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
+    <div class="setup-body">
+      <section><h3>Au programme</h3>${seg('mix', [['mix', 'Mélange', 'Jeux et questions'], ['minis', 'Jeux', 'Mini-jeux et duels'], ['questions', 'Questions', 'Uniquement']])}</section>
+      ${s.mix === 'questions' ? '' : `<section>${head('Mini-jeux', 'minis', o.catalog.minis)}${grid('minis', o.catalog.minis)}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
+      ${s.mix === 'minis' ? '' : `<section>${head('Questions', 'cats', o.catalog.cats)}${grid('cats', o.catalog.cats)}${o.onEdit ? `<button type="button" class="ghost" data-act="edit">✏️ Mes questions (${o.custom})</button>` : ''}</section>
+      <section><h3>Questions pimentées</h3>${seg('spicy', SPICY.map(([n, d], i) => [i, (i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
+      <section><h3>Mode à boire</h3>${seg('drink', [[true, '🍺 Avec', 'La minorité boit, la roue fait le reste'], [false, 'Sans', 'Juste des points']])}</section>
+      <section class="two"><div><h3>Nombre d’épreuves</h3><div class="step-in"><button type="button" data-step="-3" aria-label="Moins">−</button><output>${s.count}</output><button type="button" data-step="3" aria-label="Plus">+</button></div></div>
+        <div><h3>Rythme</h3>${seg('auto', [[false, 'Manuel', 'Le meneur avance'], [true, 'Auto', 'Tout s’enchaîne']])}</div></section>
+    </div>
+    <div class="setup-foot"><button type="button" class="main" data-act="start" ${o.players ? '' : 'disabled'}>${o.players ? 'Lancer la partie' : 'En attente de joueurs'}</button></div>`;
+  el.querySelector('.setup-body').scrollTop = scroll;
+  el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const list = b.closest('[data-list]')?.dataset.list, key = b.closest('[data-key]')?.dataset.key;
+    if (list) o.onChange({ [list]: on(s[list], b.dataset.id) ? s[list].filter(x => x !== b.dataset.id) : [...s[list], b.dataset.id] });
+    else if (key) {
+      const v = JSON.parse(b.dataset.v);
+      if (key === 'spicy' && v && !s.spicy && !confirm('Questions sur le sexe et les relations : tous les joueurs sont-ils majeurs et d’accord ?')) return;
+      if (key === 'drink' && v && !confirm('Mode à boire réservé aux adultes. On active ?')) return;
+      o.onChange({ [key]: v });
+    } else if (b.dataset.all) { const k = b.dataset.all, ids = b.dataset.ids.split(','), rest = s[k].filter(x => !ids.includes(x)); o.onChange({ [k]: ids.every(x => s[k].includes(x)) ? rest : [...rest, ...ids] }); }
+    else if (b.dataset.step) o.onChange({ count: Math.min(40, Math.max(3, s.count + Number(b.dataset.step))) });
+    else o['on' + { close: 'Close', edit: 'Edit', start: 'Start' }[b.dataset.act]]?.();
+  };
+}

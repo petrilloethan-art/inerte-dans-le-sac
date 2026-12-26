@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d272b"/><stop offset=".45" stop-color="#2c3b41"/><stop offset=".72" stop-color="#51605f"/><stop offset=".84" stop-color="#7d7663"/></linearGradient></defs>
+<rect width="1600" height="900" fill="url(#s)"/>
+<!-- Chaîne lointaine -->
+<path fill="#4a5a5f" d="M0 690L70 655 128 668 205 604 262 640 318 596 402 520 446 556 480 548 560 628 640 602 700 640 790 612 872 650 960 622 1040 648 1300 640 1392 584 1440 612 1500 570 1600 640V900H0z"/>
+<path fill="#66777b" d="M402 520L446 556 480 548 560 628 500 622 462 640 430 602 408 616zM205 604L262 640 240 650 218 634zM1500 570L1600 640 1560 650 1520 628z"/>
+<!-- Le Cervin -->
+<path fill="#3d4d53" d="M900 720L985 662 1032 622 1066 560 1092 500 1108 446 1126 420 1142 414 1160 424 1172 462 1196 502 1216 548 1252 584 1306 640 1400 720z"/>
+<path fill="#8b9a9b" d="M1142 414L1160 424 1172 462 1196 502 1216 548 1252 584 1306 640 1400 720H1210L1186 662 1194 612 1166 566 1170 520 1146 474z"/>
+<path fill="#55666b" d="M1108 446L1126 420 1142 414 1146 474 1128 520 1118 494zM1032 622L1066 560 1078 590 1058 640 1072 684 1020 690z"/>
+<!-- Versants boisés -->
+<path fill="#33433f" d="M0 742L120 716 260 742 400 700 520 732 690 700 860 748 1010 712 1180 742 1330 706 1470 734 1600 700V900H0z"/>
+<path fill="#2a3835" d="M0 800C160 760 300 770 470 790S800 800 960 782 1330 756 1600 790V900H0z"/>
+<!-- Coteau de vignes -->
+<path fill="#222e2b" d="M0 826C300 786 520 816 800 832S1330 838 1600 806V900H0z"/><path d="M0 826 C300 786 520 816 800 832 S1330 838 1600 806" stroke="#4a5a4c" stroke-width="2" fill="none"/><path d="M0 843 C300 805 520 833 800 849 S1330 855 1600 823" stroke="#4a5a4c" stroke-width="2.5" fill="none"/><path d="M0 860 C300 824 520 850 800 866 S1330 872 1600 840" stroke="#4a5a4c" stroke-width="3" fill="none"/><path d="M0 877 C300 843 520 867 800 883 S1330 889 1600 857" stroke="#4a5a4c" stroke-width="3.5" fill="none"/><path d="M0 894 C300 862 520 884 800 900 S1330 906 1600 874" stroke="#4a5a4c" stroke-width="4" fill="none"/><path d="M0 911 C300 881 520 901 800 917 S1330 923 1600 891" stroke="#4a5a4c" stroke-width="4.5" fill="none"/>
+</svg>

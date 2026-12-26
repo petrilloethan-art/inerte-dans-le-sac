@@ -1,0 +1,62 @@
+// Le grand circuit du Valais. Même fichier pour l'écran TV et pour les tests.
+// Un point de la route se repère par s (mètres depuis le départ) et x (écart au milieu, positif à droite).
+(function (root) {
+// [x, z, hauteur, lieu qui commence ici]
+const POINTS = [
+  [-120, 192, 6, 'village'], [0, 198, 6], [110, 190, 7], [200, 164, 10, 'vignes'], [250, 112, 18], [224, 64, 26], [168, 52, 33], [122, 40, 37], [104, 10, 41], [122, -20, 46], [172, -34, 52], [230, -34, 58],
+  [278, -58, 64, 'foret'], [290, -106, 70], [250, -144, 76], [170, -156, 84], [92, -138, 91], [20, -162, 97, 'col'], [-70, -186, 99], [-146, -166, 95], [-190, -128, 88], [-196, -88, 80], [-162, -56, 72, 'tunnel'], [-92, -50, 59, 'gorge'],
+  [-34, -38, 50, 'alpage'], [-6, -2, 44], [-32, 38, 37], [-108, 50, 28, 'lac'], [-182, 26, 20], [-248, 48, 14], [-282, 112, 9, 'verger'], [-226, 170, 6],
+];
+const HALF = 10, WALL = 12.6, LAPS = 2; // demi-largeur de la route, position des murets, nombre de tours
+
+const mod = (a, n) => ((a % n) + n) % n;
+function build() {
+  const P = POINTS, n = P.length, raw = [], mark = [];
+  // Courbe qui passe par tous les points
+  for (let i = 0; i < n; i++) {
+    const [a, b, c, d] = [-1, 0, 1, 2].map(o => P[mod(i + o, n)]);
+    mark.push(raw.length);
+    for (let j = 0; j < 40; j++) {
+      const t = j / 40, t2 = t * t, t3 = t2 * t;
+      raw.push([0, 1, 2].map(m => 0.5 * (2 * b[m] + (c[m] - a[m]) * t + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * t2 + (3 * b[m] - a[m] - 3 * c[m] + d[m]) * t3)));
+    }
+  }
+  const even = (pts, want) => { // points à égale distance
+    const m = pts.length, acc = [0];
+    for (let i = 0; i < m; i++) { const a = pts[i], b = pts[(i + 1) % m]; acc.push(acc[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    const total = acc[m], N = want || Math.round(total), out = []; let k = 0;
+    for (let i = 0; i < N; i++) { const s = i / N * total; while (acc[k + 1] < s) k++; const f = (s - acc[k]) / (acc[k + 1] - acc[k]), a = pts[k], b = pts[(k + 1) % m]; out.push([0, 1, 2].map(j => a[j] + (b[j] - a[j]) * f)); }
+    return { out, acc, total };
+  };
+  const first = even(raw), smooth = (pts, r, dims) => { const w = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-(((i - r) / r) ** 2) * 2.5)), sum = w.reduce((a, b) => a + b); return pts.map((p, i) => p.map((v, d) => (dims.includes(d) ? w.reduce((a, u, j) => a + u * pts[mod(i + j - r, pts.length)][d], 0) / sum : v))); };
+  const ring = even(smooth(smooth(first.out, 14, [0, 1]), 34, [2])), pts = ring.out, N = pts.length, L = ring.total, step = L / N;
+  const X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N), TX = new Float64Array(N), TZ = new Float64Array(N), SL = new Float64Array(N), K = new Float64Array(N);
+  pts.forEach((p, i) => { X[i] = p[0]; Z[i] = p[1]; Y[i] = p[2]; });
+  for (let i = 0; i < N; i++) { const a = mod(i - 1, N), b = (i + 1) % N, l = Math.hypot(X[b] - X[a], Z[b] - Z[a]); TX[i] = (X[b] - X[a]) / l; TZ[i] = (Z[b] - Z[a]) / l; SL[i] = (Y[b] - Y[a]) / l; }
+  for (let i = 0; i < N; i++) { let k = 0; for (let o = -4; o <= 4; o++) { const a = mod(i + o - 2, N), b = mod(i + o + 2, N); k += ((TX[b] - TX[a]) * -TZ[i] + (TZ[b] - TZ[a]) * TX[i]) / (4 * step); } K[i] = k / 9; }
+  const look = (A, s) => { const u = mod(s, L) / step, i = Math.floor(u) % N, f = u - Math.floor(u); return A[i] + (A[(i + 1) % N] - A[i]) * f; };
+  const k = s => look(K, s), y = s => look(Y, s);
+  // Position dans le monde. a : cap de la route ; slope : pente.
+  const pos = (s, x = 0, h = 0, out = {}) => { const tx = look(TX, s), tz = look(TZ, s); out.x = look(X, s) - tz * x; out.z = look(Z, s) + tx * x; out.y = look(Y, s) + h; out.a = Math.atan2(tx, tz); out.slope = Math.atan(look(SL, s)); return out; };
+
+  // Lieux
+  const spot = i => first.acc[mark[i]] / first.total * L, places = [];
+  P.forEach((p, i) => { if (p[3]) places.push({ name: p[3], from: spot(i) }); });
+  places.forEach((p, i) => { p.to = i + 1 < places.length ? places[i + 1].from : L; });
+  const place = s => { const u = mod(s, L); return places.find(p => u >= p.from && u < p.to)?.name || 'village'; };
+  const span = name => places.find(p => p.name === name), inside = (name, f) => { const p = span(name); return p.from + (p.to - p.from) * f; };
+  const tunnel = [inside('tunnel', 0.02), inside('tunnel', 0.86)], bridge = [inside('gorge', 0.12), inside('gorge', 0.8)];
+
+  // Ce qu'on trouve sur la route
+  const row = (s, xs) => xs.map(x => ({ s, x }));
+  const boxes = [['village', 0.52], ['vignes', 0.5], ['foret', 0.2], ['col', 0.3], ['alpage', 0.2], ['verger', 0.15]].flatMap(([p, f]) => row(inside(p, f), [-7.2, -2.4, 2.4, 7.2]));
+  const pads = [['village', 0.8, 4], ['vignes', 0.24, -4], ['vignes', 0.86, 4.5], ['foret', 0.55, 0], ['tunnel', 0.5, 0], ['lac', 0.42, -4.5], ['verger', 0.75, 4]].map(([p, f, x]) => ({ s: inside(p, f), x }));
+  const ramps = [['foret', 0.86, 0], ['col', 0.62, 0], ['lac', 0.72, 0]].map(([p, f, x]) => ({ s: inside(p, f), x }));
+  const barrels = [['vignes', 0.12, 5], ['vignes', 0.135, -5.5], ['vignes', 0.66, 0], ['foret', 0.4, -5], ['foret', 0.42, 5.5], ['foret', 0.68, 1], ['col', 0.13, 5], ['col', 0.15, -4], ['alpage', 0.62, -6], ['lac', 0.2, 4], ['lac', 0.215, -1], ['verger', 0.42, 6], ['verger', 0.44, -5.5]].map(([p, f, x]) => ({ s: inside(p, f), x }));
+  const cows = [['alpage', 0.42, 7, 0], ['alpage', 0.8, 9, 2], ['lac', 0.56, 8, 4]].map(([p, f, period, phase]) => ({ s: inside(p, f), period, phase }));
+  const cowX = (c, t) => Math.sin(t * 2 * Math.PI / c.period + c.phase) * 8;
+  return { L, N, step, X, Y, Z, K, TX, TZ, k, y, pos, HALF, WALL, LAPS, places, place, span, inside, tunnel, bridge, boxes, pads, ramps, barrels, cows, cowX, mod };
+}
+let cache = null;
+root.circuit = () => (cache ||= build());
+})(typeof module === 'object' ? module.exports : window);

@@ -1,0 +1,19 @@
+{
+  "name": "inerte-dans-le-sac",
+  "version": "11.0.0",
+  "private": true,
+  "description": "#inerte dans le sac : un grand écran, les téléphones comme manettes",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/minis.js && node test/musique.js && node test/circuits.js && node test/kart.js && node test/robots.js && node test/simulation.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4",
+    "three": "^0.188.0"
+  }
+}
