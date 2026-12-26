@@ -300,9 +300,9 @@ function holdBomb(s) {
 function renderArena(s, center) {
   if (!s.racing) return center('Ça joue !', s.bet !== null && s.grid[s.bet] ? `Tu as misé sur ${esc(s.grid[s.bet].name)}. Encourage sur la TV !` : 'Regarde la TV, tu seras de la prochaine.');
   const label = RULES[s.round.type][2];
-  app.innerHTML = `<div class="stickpad"><div class="zone"><div class="stick"><i></i></div></div><div class="right"><p id="amsg"></p><button id="act">${esc(label)}</button></div></div>`;
+  app.innerHTML = `<div class="stickpad"><div class="zone"><p class="feutel"></p><div class="stick"><i></i></div></div><div class="right"><p id="amsg"></p><button id="act">${esc(label)}</button></div></div>`;
   const pad = $('.stickpad'), zone = $('.zone'), stick = $('.stick'), knob = stick.firstElementChild, act = $('#act'); let x = 0, y = 0, b = false, sent = '', at = 0, id = null, o = null, old = {}; const keys = new Set();
-  const push = force => { const m = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, b }, k = JSON.stringify(m), now = Date.now(); if (k === sent && !force) return; if (!force && now - at < 28) return; sent = k; at = now; answer(m); };
+  const push = force => { const m = { x: Math.round(x * 25) / 25, y: Math.round(y * 25) / 25, b }, k = JSON.stringify(m), now = Date.now(); if (k === sent && !force) return; if (!force && now - at < 33) return; sent = k; at = now; answer(m); };
   const set = on => { if (b === on) return; b = on; act.classList.toggle('on', b); if (b) buzz(12); push(true); };
   const home = () => { const r = zone.getBoundingClientRect(); stick.style.left = `${r.width / 2}px`; stick.style.top = `${r.height / 2}px`; knob.style.transform = ''; stick.classList.remove('on'); }; home();
   const R = 58, move = t => { let dx = t.clientX - o[0], dy = t.clientY - o[1]; const d = Math.hypot(dx, dy); if (d > R) { o[0] += dx / d * (d - R); o[1] += dy / d * (d - R); dx *= R / d; dy *= R / d; place(); } x = Math.abs(dx) < 7 && Math.abs(dy) < 7 ? 0 : dx / R; y = x === 0 && Math.abs(dy) < 7 ? 0 : dy / R; knob.style.transform = `translate(${dx}px, ${dy}px)`; push(); }, place = () => { const r = zone.getBoundingClientRect(); stick.style.left = `${o[0] - r.left}px`; stick.style.top = `${o[1] - r.top}px`; }, free = () => { id = null; x = y = 0; home(); push(true); };
@@ -320,7 +320,9 @@ function renderArena(s, center) {
   clock = setInterval(() => push(Date.now() - at > 260), 30); // dernier état toujours transmis, même si un message se perd
   drawKart = d => {
     const hearts = d.lives !== null && d.lives !== undefined ? '♥'.repeat(Math.max(0, d.lives)) : d.hp !== null && d.hp !== undefined ? (d.hp > 9 ? `${d.hp} %` : '♥'.repeat(Math.max(0, d.hp))) : '', team = d.team === null || d.team === undefined ? '' : `<b class="t${d.team}">${['Bleu', 'Rouge'][d.team]}</b>`;
-    $('#amsg').innerHTML = `${team}<span>${d.rank}${d.rank === 1 ? 'er' : 'e'}</span> ${d.done ? 'Terminé !' : d.out ? 'Éliminé' : d.wait ? 'Tu reviens…' : `${d.fx ? `<em class="fx">${FX[d.fx][0]} ${FX[d.fx][1]}</em>` : hearts}${d.hint && !d.fx ? ` <em>${esc(d.hint)}</em>` : ''}`}`; pad.classList.toggle('dead', !!d.out && !d.done); act.classList.toggle('cool', !d.ready);
+    $('#amsg').innerHTML = `${team}<span>${d.rank}${d.rank === 1 ? 'er' : 'e'}</span> ${d.done ? 'Terminé !' : d.out ? 'Éliminé' : d.wait ? 'Tu reviens…' : `${d.fx ? `<em class="fx">${FX[d.fx][0]} ${FX[d.fx][1]}</em>` : hearts}${d.hint && !d.fx ? ` <em>${esc(d.hint)}</em>` : ''}`}`; pad.classList.toggle('dead', !!d.out && !d.done);
+    // Feu rouge, feu vert : tout l'écran prend la couleur du feu et dit quoi faire
+    pad.dataset.light = d.out || d.done ? '' : d.caught ? 'caught' : d.light || ''; $('.feutel').textContent = { caught: 'TU AS BOUGÉ !', green: 'AVANCE !', orange: 'LÂCHE TOUT !', red: 'NE BOUGE PLUS !' }[pad.dataset.light] || (d.done ? '' : d.why || d.cue?.[0] || ''); pad.dataset.cue = d.done || d.light ? '' : d.why ? 'why' : d.cue?.[1] || ''; if (d.cue?.[1] === 'danger' && d.cue[0] !== old.cue?.[0]) buzz(35); if (d.light && d.light !== old.light) buzz(d.light === 'green' ? 60 : d.light === 'orange' ? [50, 40, 50] : 220); act.classList.toggle('cool', !d.ready);
     if (d.go && old.go === false) buzz(150); if (d.wait && !old.wait) buzz([160, 60, 160]); if (d.out && !old.out) buzz(500); if (d.hp < old.hp) buzz(90); if (d.fx && d.fx !== old.fx) buzz(d.fx === 'pompette' ? [70, 50, 70, 50, 70] : [40, 30, 90]); pad.classList.toggle('pompette', d.fx === 'pompette'); old = d;
   };
   drawKart(s.kart || { rank: 1, go: false, ready: true });
