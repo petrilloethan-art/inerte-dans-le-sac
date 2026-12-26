@@ -54,8 +54,9 @@ const SCORED = Object.fromEntries(MINI_LIST.filter(m => m.time).map(m => [m.id, 
 const CATALOG = { cats: content.catalog, minis: MINI_LIST, duels: DUELS, wheels: WHEELS, spicy: content.spicyCounts };
 
 const CAT_IDS = content.catalog.map(c => c.id);
-const DEFAULTS = { cats: CAT_IDS.filter(c => c !== 'nouvelan' || [11, 0].includes(new Date().getMonth())), minis: [...MINIS], duels: [...DUEL_IDS], mix: 'mix', count: 12, spicy: 0, auto: false, drink: true };
-const KNOWN = [...MINIS, ...DUEL_IDS, ...CAT_IDS];
+const DEFAULTS = { cats: [], minis: [...MINIS], duels: [...DUEL_IDS], mix: 'mix', count: 12, spicy: 0, auto: false, drink: true, bots: 5, level: 1 };
+const NO_BOTS = ['dessin', 'mime', 'imposteur', 'regle']; // épreuves qui n'ont de sens qu'entre humains
+const KNOWN = ['v14', ...MINIS, ...DUEL_IDS, ...CAT_IDS];
 const axis = v => (Number.isFinite(v) && Math.abs(v) <= 1.01 ? Math.round(v * 100) / 100 : undefined);
 function cleanSettings(s, old = DEFAULTS) {
   if (!s || typeof s !== 'object') return { ...old };
@@ -64,9 +65,10 @@ function cleanSettings(s, old = DEFAULTS) {
     cats: ids(s.cats, CAT_IDS, old.cats), minis: ids(s.minis, MINIS, old.minis), duels: ids(s.duels, DUEL_IDS, old.duels),
     mix: ['questions', 'mix', 'minis'].includes(s.mix) ? s.mix : old.mix,
     count: Number.isInteger(s.count) ? Math.min(40, Math.max(3, s.count)) : old.count,
-    spicy: [0, 1, 2, 3].includes(s.spicy) ? s.spicy : old.spicy,
+    spicy: [0, 1, 2, 3, 4].includes(s.spicy) ? s.spicy : old.spicy,
     auto: typeof s.auto === 'boolean' ? s.auto : old.auto,
     drink: typeof s.drink === 'boolean' ? s.drink : old.drink,
+    bots: Number.isInteger(s.bots) ? Math.min(MAX_BOTS, Math.max(0, s.bots)) : old.bots, level: [0, 1, 2].includes(s.level) ? s.level : old.level,
   };
 }
 const LOOK = ['hat', 'hatC', 'glasses', 'glassesC', 'top', 'topC', 'pants', 'pantsC', 'shoes', 'shoesC', 'held', 'hair', 'hairC', 'face', 'skin', 'ride', 'rideC', 'wheels'];
@@ -142,6 +144,7 @@ class Room {
   get chef() { return this.players.find(p => p.ws && !p.bot && p.id === this.chefId) || this.players.find(p => p.ws && !p.bot); }
   get humans() { return this.players.filter(p => p.ws && !p.bot); }
   get solo() { return this.players.some(p => p.bot); }
+  get sober() { return this.solo && !!this.quick; } // un seul jeu contre des robots : sans gorgées
   get seen() { return `${this.phase}${this.idx}${this.phase === 'drinks' ? '.' + this.barN : this.phase === 'end' ? this.finale?.step || '' : ''}`; }
   get auto() { return this.settings.auto; }
 
@@ -215,7 +218,7 @@ class Room {
     send(this.tv, {
       t: 'snapshot', data: {
         code: this.code, rule: this.rule, rounds: this.rounds, idx: this.idx, settings: this.settings, known: KNOWN, chefId: this.chefId, ended: this.phase === 'end', counted: this.counted, hall: this.hallView(),
-        quick: this.quick, players: this.players.filter(p => !p.bot).map(({ id, token, name, look, score, sips }) => ({ id, token, name, look, score, sips })),
+        quick: this.quick, bots: this.quick ? [] : this.players.filter(p => p.bot).map(({ name, look, score, sips, level }) => ({ name, look, score, sips, level })), players: this.players.filter(p => !p.bot).map(({ id, token, name, look, score, sips }) => ({ id, token, name, look, score, sips })),
       },
     });
   }
@@ -223,11 +226,12 @@ class Room {
   // ----- Déroulé -----
   start(by) {
     if (this.phase !== 'lobby' || !this.players.length) return;
-    const { minis, duels, mix, count, spicy, drink } = this.settings;
-    const cats = this.settings.cats.filter(c => drink || c !== 'regle'); // les règles maudites se paient en gorgées
+    const { minis, duels, mix, count, spicy, drink, bots, level } = this.settings, withBots = this.humans.length === 1 && bots > 0;
+    const cats = this.settings.cats.filter(c => (drink || c !== 'regle') && !(withBots && NO_BOTS.includes(c))); // les règles maudites se paient en gorgées
     const wantQ = mix !== 'minis' && cats.length + this.custom.length + spicy > 0, wantM = mix !== 'questions' && minis.length + duels.length > 0;
-    if (!wantQ && !wantM) return send(by, { t: 'error', msg: 'Choisis au moins un type de question ou un mini-jeu.' });
+    if (!wantQ && !wantM) return send(by, { t: 'error', msg: withBots && this.settings.cats.length ? 'Ces questions se jouent sans robots. Ajoute un jeu ou une autre catégorie.' : 'Choisis au moins un type de question ou un mini-jeu.' });
 
+    if (withBots) this.players.push(...makeBots(this, bots, level, SPEED, fresh));
     const nbMinis = wantM ? (wantQ ? Math.round(count * 0.45) : count) : 0;
     const mine = wantQ ? shuffle(this.custom).slice(0, count - nbMinis).map(shuffleChoices) : [];
     const questions = wantQ ? shuffle([...mine, ...content.draw(count - nbMinis - mine.length, cats, spicy, this.used)]) : [];
@@ -321,7 +325,7 @@ class Room {
     }
     if (onTv(this.round.type)) {
       // Quatre pilotes ou dix combattants au plus : ceux qui ont le moins joué. Seul, on affronte tous les robots.
-      const max = this.round.type === 'kart' ? 4 : ARENA_MAX, four = this.solo ? this.active() : shuffle(this.humans).sort((a, b) => (a.races || 0) - (b.races || 0)).slice(0, max);
+      const max = this.round.type === 'kart' ? 4 : ARENA_MAX, people = shuffle(this.humans).sort((a, b) => (a.races || 0) - (b.races || 0)).slice(0, max), four = this.solo ? [...people, ...this.active().filter(p => p.bot)].slice(0, ARENA_MAX) : people;
       if (four.length < (max === 4 ? 1 : 2)) this.rounds[this.idx] = { type: 'reflex' };
       else { if (this.humans.length > max) four.forEach(p => { p.races = (p.races || 0) + 1; }); this.grid = { ids: four.map(p => p.id), bets: new Map() }; this.setPhase('intro', 6000, () => this.openBets()); return this.push(); }
     }
@@ -386,7 +390,11 @@ class Room {
     }
     if (type === 'tap' || SCORED[type]) {
       clearInterval(this.liveTimer);
-      this.liveTimer = setInterval(() => send(this.tv, { t: 'live', taps: Object.fromEntries([...this.answers].map(([id, a]) => [id, a.s ?? a])), over: [...this.answers].filter(([, a]) => a.over).map(([id]) => id) }), 200);
+      let beat = 0; const standing = () => { // une fois par seconde, chaque téléphone sait où il en est
+        const l = this.players.filter(p => p.ws).map(p => { const a = this.answers.get(p.id); return { p, n: a?.s ?? a ?? 0 }; }).sort((a, b) => b.n - a.n); if (l.length < 2) return;
+        l.forEach(({ p, n }) => { const up = l.filter(o => o.n > n).at(-1), next = l.find(o => o.p !== p && o.n <= n); if (!p.bot) send(p.ws, { t: 'rank', r: 1 + l.filter(o => o.n > n).length, name: (up || next)?.p.name, gap: up ? up.n - n : next ? n - next.n : 0, first: !up }); });
+      };
+      this.liveTimer = setInterval(() => (++beat % 5 === 0 && standing(), send(this.tv, { t: 'live', taps: Object.fromEntries([...this.answers].map(([id, a]) => [id, a.s ?? a])), over: [...this.answers].filter(([, a]) => a.over).map(([id]) => id) })), 200);
     }
     this.push();
   }
@@ -492,7 +500,7 @@ class Room {
       const { ids, bets } = this.grid, order = this.race.results.filter(o => this.players.some(p => p.id === o.id));
       const last = Math.max(0, ...order.map(o => o.place)); // une équipe entière peut être dernière
       byRank(order, e => e.place, e => e.label);
-      rows.forEach(o => { o.due = !this.solo && order.length > 1 && last && order.find(q => q.id === o.id)?.place === last ? 2 : 0; o.style = order.find(q => q.id === o.id)?.bonus || 0; o.pts += o.style; });
+      rows.forEach(o => { o.due = !this.sober && order.length > 1 && last && order.find(q => q.id === o.id)?.place === last ? 2 : 0; o.style = order.find(q => q.id === o.id)?.bonus || 0; o.pts += o.style; });
       const wins = order.filter(o => o.place === 0).map(o => ids.indexOf(o.id)), good = [...bets.values()].filter(b => wins.includes(b)).length;
       Object.assign(result, { winner: order[0]?.id, right: 0, wrong: 0 });
       for (const [id, b] of bets) {
@@ -649,7 +657,9 @@ function restoreRoom(d, key) {
   room.rounds = d.rounds.slice(0, 40).map(cleanRound).filter(Boolean);
   room.settings = cleanSettings(d.settings);
   // Les jeux ajoutés depuis la dernière visite sont cochés d'office
-  for (const [k, all] of [['minis', MINIS], ['duels', DUEL_IDS], ['cats', CAT_IDS]]) room.settings[k] = all.filter(id => room.settings[k].includes(id) || (Array.isArray(d.known) ? !d.known.includes(id) : DEFAULTS[k].includes(id)));
+  for (const [k, all] of [['minis', MINIS], ['duels', DUEL_IDS], ['cats', CAT_IDS]]) room.settings[k] = all.filter(id => room.settings[k].includes(id) || (k !== 'cats' && (Array.isArray(d.known) ? !d.known.includes(id) : true)));
+  if (!d.known?.includes?.('v14')) room.settings.cats = []; // avant, toutes les questions étaient cochées d'office
+  if (Array.isArray(d.bots) && d.bots.length) room.players.push(...makeBots(room, Math.min(MAX_BOTS, d.bots.length), 1, SPEED, fresh).map((p, i) => { const o = d.bots[i] || {}; return Object.assign(p, { name: str(o.name, 14) || p.name, look: cleanLook(o.look), score: num(o.score), sips: num(o.sips), level: [0, 1, 2].includes(o.level) ? o.level : 1 }); }));
   room.chefId = str(d.chefId, 8) || null;
   if (room.rounds.length) {
     room.idx = Math.min(room.rounds.length - 1, Math.max(-1, Math.round(Number(d.idx)) || 0));
@@ -661,8 +671,9 @@ function restoreRoom(d, key) {
 // ---------- HTTP ----------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const FILES = new Map(fs.readdirSync(path.join(__dirname, 'public')).map(f => [`/${f}`, path.join(__dirname, 'public', f)]));
-FILES.set('/', FILES.get('/index.html'));
-FILES.set('/tv', FILES.get('/tv.html'));
+// L'adresse du site ouvre le salon sur grand écran ; le QR code mène à la page des téléphones
+for (const p of ['/', '/tv']) FILES.set(p, FILES.get('/tv.html'));
+FILES.set('/jouer', FILES.get('/index.html'));
 // Moteur 3D des karts et du garage.
 const THREE_DIR = path.dirname(require.resolve('three'));
 for (const f of ['three.module.js', 'three.core.js']) FILES.set(`/${f}`, path.join(THREE_DIR, f));
@@ -680,7 +691,7 @@ function joinUrl(req, code) {
   if (/^(localhost|127\.0\.0\.1)/.test(host)) {
     if (lanIp) host = `${lanIp}:${port}`;
   }
-  return `${proto}://${host}/?c=${code}`;
+  return `${proto}://${host}/jouer?c=${code}`;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -695,6 +706,8 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('content-type', 'application/json');
       return res.end(JSON.stringify({ link, svg }));
     }
+    // Un téléphone qui ouvre l'adresse du site, ou un ancien lien avec un code, va directement à la manette
+    if (url.pathname === '/' && (url.searchParams.has('c') || /iPhone|Android.+Mobile/.test(req.headers['user-agent'] || ''))) { res.writeHead(302, { location: '/jouer' + url.search, 'cache-control': 'no-store' }); return res.end(); }
     const file = FILES.get(url.pathname);
     if (!file) { res.statusCode = 404; return res.end('Introuvable'); }
     res.setHeader('content-type', TYPES[path.extname(file)] || 'application/octet-stream');
@@ -731,6 +744,7 @@ wss.on('connection', ws => {
       if (m.t === 'answer') room.answer(player, m.v);
       else if (m.t === 'ink') room.ink(player, m);
       else if (m.t === 'bet') room.bet(player, m.v);
+      else if (m.t === 'emote') { const now = Date.now(); if (room.phase === 'lobby' && /^[a-z]{2,10}$/.test(m.e) && now - (player.emoteAt || 0) > 350) { player.emoteAt = now; send(room.tv, { t: 'emote', id: player.id, e: m.e }); } }
       else if (m.t === 'someone') room.pickSomeone(player, m.id);
       else if (m.t === 'look' && room.phase === 'lobby') { player.look = cleanLook(m.look); room.pushTv(); room.pushPlayer(player); room.save(); }
       else if (room.chef !== player) return;

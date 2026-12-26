@@ -196,13 +196,14 @@ export function openRace(root, { racers, items, on }) {
     if (out.length || now > sendAt) { sendAt = now + 2000; on.dash(out, race.results()); }
   }
   function react(e) {
-    const view = views.find(v => v.k && v.k.i === e.k); if (view && e.type === 'drift') view.flash = { v: `Dérapage +${e.v}`, t: clock + 1.3 }; if (view && e.type === 'lost') view.flash = { v: 'Perdu !', t: clock + 1.1, bad: true }; if (view && ['hit', 'bump', 'crash', 'land'].includes(e.type)) view.shake = Math.max(view.shake, { hit: 1, crash: 0.8, bump: 0.5, land: 0.35 }[e.type]);
+    const view = views.find(v => v.k && v.k.i === e.k); if (view && e.type === 'drift') view.flash = { v: `Dérapage +${e.v}`, t: clock + 1.3 }; if (view && e.type === 'tow') view.flash = { v: 'Aspiration !', t: clock + 1.1 }; if (view && e.type === 'lost') view.flash = { v: 'Perdu !', t: clock + 1.1, bad: true }; if (view && ['hit', 'bump', 'crash', 'land'].includes(e.type)) view.shake = Math.max(view.shake, { hit: 1, crash: 0.8, bump: 0.5, land: 0.35 }[e.type]);
     if (S) {
       const at = (s, x, y) => C.pos(s, x, y, Q), w = e.k !== null && e.k !== undefined ? rigs[e.k]?.w : null;
       if (e.type === 'boom') { at(e.s, e.x, 1); const b = e.big ? 1.5 : 1; S.puff(Q.x, Q.y, Q.z, { c: e.big ? '#f2e27a' : '#ff8b3a', n: 26 * b, s: 2.6 * b, life: 0.5, v: 8 * b, up: 9, a: 0.95, grow: 3 }); S.puff(Q.x, Q.y, Q.z, { c: '#ffe08a', n: 14, s: 1.8, life: 0.32, v: 10, up: 8, a: 1 }); S.puff(Q.x, Q.y, Q.z, { c: e.big ? '#dcecf2' : '#5b5650', n: 16, s: 2.8, life: 1.2, v: 4, up: 6, a: 0.5, grow: 4 }); }
       else if (e.type === 'crash') { const o = C.barrels[e.i]; at(o.s, o.x, 1.2); S.puff(Q.x, Q.y, Q.z, { c: '#a87545', n: 20, s: 0.8, life: 0.8, v: 8, up: 11, a: 1, g: 24, grow: 0 }); }
       else if (e.type === 'box') { const o = C.boxes[e.i]; at(o.s, o.x, 2); for (const c of ['#6fb2d6', '#d98fa8', '#fffaf0']) S.puff(Q.x, Q.y, Q.z, { c, n: 7, s: 0.6, life: 0.5, v: 7, up: 6, a: 1, g: 12, grow: 0 }); }
       else if (w && e.type === 'bump') S.puff(w.px, w.py + 0.8, w.pz, { c: '#ffd27a', n: 10, s: 0.4, life: 0.3, v: 6, up: 5, a: 1, g: 14, grow: 0 });
+      else if (w && e.type === 'tow') S.puff(w.px, w.py + 1.2, w.pz, { c: '#e8f6ff', n: 18, s: 0.8, life: 0.45, v: 8, up: 4, a: 0.9, grow: 1 });
       else if (w && e.type === 'land') S.puff(w.px, w.py + 0.3, w.pz, { c: '#d8d2c6', n: 10, s: 1.4, life: 0.5, v: 4, up: 1, a: 0.5, grow: 3 });
       else if (w && e.type === 'done') for (const c of DOTS) S.puff(w.px, w.py + 4, w.pz, { c, n: 22, s: 0.6, life: 1.8, v: 9, up: 13, a: 1, g: 9, grow: 0 });
     }

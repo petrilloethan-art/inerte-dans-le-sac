@@ -31,16 +31,18 @@ function avatarSVG(look, mode = 'body') {
   const skin = L.skin, limb = (d, c, w = 11) => `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${w + 5}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const both = f => f(1) + `<g transform="matrix(-1 0 0 1 120 0)">${f(-1)}</g>`;
 
+  // Jambes et chaussures : un groupe par côté, pour pouvoir donner des coups de pied
+  const pair = f => `<g class="av-kr">${f(1)}</g><g transform="matrix(-1 0 0 1 120 0)"><g class="av-kl">${f(-1)}</g></g>`;
   const c = L.pantsC, legs = [
-    () => both(() => limb('M69 128L71 164', c, 13)),
-    () => both(() => limb('M69 128L71 164', skin, 9) + limb('M69 128L70 141', c, 14)),
-    () => both(() => limb('M69 128L71 164', c, 13) + '<path d="M75 128L77 162" stroke="#fff" stroke-width="3"/>'),
-    () => both(() => limb('M69 128L71 164', skin, 9)) + `<path d="M42 122H78L88 150Q60 158 32 150Z" fill="${c}" ${S}/>`,
-    () => both(() => limb('M69 128L71 164', c, 13) + '<path d="M66 134H76M66 144H77M67 154H78M71 128V166" stroke="#0004" stroke-width="2.5"/>'),
-    () => both(() => `<path d="M62 126H78L85 168H64Z" fill="${c}" ${S}/>`),
+    () => pair(() => limb('M69 128L71 164', c, 13)),
+    () => pair(() => limb('M69 128L71 164', skin, 9) + limb('M69 128L70 141', c, 14)),
+    () => pair(() => limb('M69 128L71 164', c, 13) + '<path d="M75 128L77 162" stroke="#fff" stroke-width="3"/>'),
+    () => pair(() => limb('M69 128L71 164', skin, 9)) + `<path d="M42 122H78L88 150Q60 158 32 150Z" fill="${c}" ${S}/>`,
+    () => pair(() => limb('M69 128L71 164', c, 13) + '<path d="M66 134H76M66 144H77M67 154H78M71 128V166" stroke="#0004" stroke-width="2.5"/>'),
+    () => pair(() => `<path d="M62 126H78L85 168H64Z" fill="${c}" ${S}/>`),
   ][L.pants]();
 
-  const k = L.shoesC, shoes = both(() => [
+  const k = L.shoesC, shoes = pair(() => [
     `<path d="M63 166H77Q90 170 90 178H62Z" fill="${k}" ${S}/><path d="M62 178H90" stroke="#fff" stroke-width="4"/>`,
     `<path d="M62 152H80V168Q92 171 91 180H62Z" fill="${k}" ${S}/>`,
     `<path d="M64 168H76Q88 171 88 177H63Z" fill="${skin}" ${S}/><path d="M61 180H91" stroke="${ink}" stroke-width="7" stroke-linecap="round"/><path d="M61 180H91M72 170Q80 169 84 177" fill="none" stroke="${k}" stroke-width="4" stroke-linecap="round"/>`,

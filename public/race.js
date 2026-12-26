@@ -130,6 +130,8 @@ class Race {
       if (k.slide) k.pts += DT * 13 * (1 + k.charge); else if (k.pts > 0) { if (k.rub || off || k.spin) { if (k.pts > 5) this.say("lost", k); } else if (k.pts >= 3) { const v = Math.round(k.pts); k.style += v; this.say('drift', k, { v }); } k.pts = 0; }
       const touch = (o, len, wide, x = o.x) => Math.abs(gap(o.s, k.s)) < len && Math.abs(x - k.x) < wide;
       C.boxes.forEach((o, i) => { if (this.boxes[i] <= t && k.h < 3 && touch(o, 2, 2.1)) { this.boxes[i] = t + 2.5; this.say('box', k, { i }); if (!k.item && !k.roll) { k.roll = 0.9; k.next = this.loot(k); } } });
+      // Aspiration : rester une seconde dans la roue d'un autre donne un élan
+      const tow = !air && !off && !k.spin && !k.boost && k.v > 25 && live.some(o => o !== k && o.done === null && Math.abs(o.x - k.x) < 2.3 && gap(o.s, k.s) > 3.5 && gap(o.s, k.s) < 17); k.tow = clamp((k.tow || 0) + (tow ? DT : -DT * 1.6), 0, 1.1); if (k.tow >= 1.1) { k.tow = 0; k.boost = 0.95; this.say('tow', k); }
       if (air) continue;
       if (C.pads.some(o => touch(o, 2.6, 3))) { if (k.boost < 0.6) this.say('boost', k); k.boost = Math.max(k.boost, 1); }
       if (C.slows.some(o => touch(o, 2.6, 2.6))) this.slow(k, 1.1);

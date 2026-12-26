@@ -1,4 +1,4 @@
-# #inerte dans le sac
+# #inertedanslesac
 
 La TV affiche le jeu, chacun joue sur son téléphone. Prévu pour une dizaine de personnes, jusqu'à 20.
 
@@ -8,6 +8,9 @@ La TV affiche le jeu, chacun joue sur son téléphone. Prévu pour une dizaine d
 3. Les téléphones doivent être sur le même Wi-Fi. Ils scannent le QR code.
 4. Si Windows demande l'accès au réseau, accepte pour les réseaux privés.
 5. Le premier arrivé est le meneur : il choisit les jeux depuis son téléphone. Pour changer, touche un personnage sur la TV.
+
+## Le salon
+En attendant le départ, chaque téléphone a dix boutons : danses, coups de pied, coups de légume… Le voisin prend le coup.
 
 ## Boire
 - Choix à deux camps : la minorité boit une gorgée. Je n’ai jamais : ceux qui l’ont fait boivent. Vote : le plus voté boit.
@@ -22,11 +25,11 @@ Clique une fois sur l’écran de la TV : les navigateurs bloquent le son avant 
 Touche « Un seul jeu » sur la TV ou sur le téléphone du meneur, puis choisis le jeu.
 - Seul : tu règles le nombre de robots (1 à 9) et leur niveau.
 - À plusieurs : vous jouez entre vous, sans robots.
+- Soirée complète tout seul : « Préparer la partie », puis choisis le nombre de robots. Le mode à boire marche aussi avec eux.
 - Sans téléphone : « Jouer sur cet ordinateur », sous le QR code. Aux karts : flèches gauche et droite, espace pour lancer l'objet.
 
 ## Les arènes
 Treize jeux où tout le monde joue en même temps sur la TV, dix joueurs au plus ; les autres parient. Le téléphone devient un joystick (pouce gauche) et un bouton (pouce droit). Sur un ordinateur : flèches ou ZQSD, et espace.
-Des verres apparaissent sur le terrain : abricotine (vitesse), williamine (plus gros et plus fort), fendant (les autres marchent de travers), menthe à l'eau (soigne).
 
 ## Les karts
 La course s'affiche uniquement sur la TV, en 1, 2, 3 ou 4 vues. Les téléphones sont des manettes : gauche, droite, objet.
@@ -44,7 +47,7 @@ Pour essayer une partie complète : « Ajouter des faux joueurs.bat ».
 3. Crée un compte sur https://render.com avec « GitHub » et autorise l'accès au dépôt.
 4. Dans Render : « New », « Blueprint », « Connect » à côté du dépôt, donne un nom, puis « Deploy Blueprint ».
 5. Attends « Your service is live ». L'adresse finit par « .onrender.com ».
-6. Sur l'ordinateur relié à la TV, ouvre cette adresse suivie de « /tv ». Les téléphones scannent le QR code, en 4G ou en Wi-Fi.
+6. Sur l'ordinateur relié à la TV, ouvre cette adresse : c'est le salon. Les téléphones scannent le QR code (ou ouvrent l'adresse suivie de « /jouer »), en 4G ou en Wi-Fi.
 
 L'offre gratuite s'endort après 15 minutes sans visite et met environ une minute à se réveiller : ouvre la page un peu avant la soirée.
 Les parties vivent en mémoire. Si le serveur redémarre, la page de la TV restaure la partie : garde-la ouverte.
@@ -53,7 +56,7 @@ Pour une mise à jour : dans GitHub, « Add file », « Upload files », glisse 
 ## Modifier les questions
 - lib/soiree.js : questions de soirée et gages du dernier
 - lib/creatif.js : mots à dessiner, mots à mimer, phrases des punchlines
-- lib/pimente.js : questions pimentées, trois niveaux
+- lib/pimente.js : questions pimentées, quatre niveaux dont CUCU
 
 ## Vérifier après une modification
 npm test

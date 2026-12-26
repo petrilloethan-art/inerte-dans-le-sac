@@ -29,6 +29,7 @@ net = connect(() => {
   else if (m.t === 'snapshot') store.set('snapshot', m.data);
   else if (m.t === 'state') { state = m; deadline = m.remaining ? performance.now() + m.remaining : 0; render(); }
   else if (m.t === 'duel') duelLive(m);
+  else if (m.t === 'emote') emoteLive(m);
   else if (m.t === 'ink') inkLive(m);
   else if (m.t === 'said') saidLive(m);
   else if (m.t === 'pad') kartView?.pad(m.id, m);
@@ -61,7 +62,7 @@ function updateDone() {
 }
 
 // ---------- Salon : les personnages dansent sur la piste ----------
-const address = () => esc(join?.link.replace(/^https?:\/\//, '').replace(/\/\?.*/, '') || '');
+const address = () => esc(join?.link.replace(/^https?:\/\//, '').replace(/\?.*/, '') || '');
 function renderLobby() {
   const s = state, n = s.players.length;
   bar.hidden = true;
@@ -70,7 +71,7 @@ function renderLobby() {
   kartView?.stop(); kartView = null;
   if (key !== 'lobby') {
     key = 'lobby'; pickSong(s);
-    app.innerHTML = `<div class="lobby"><section class="invite"><h1>#inerte dans le sac</h1><div class="qr">${join?.svg || ''}</div><p class="link">${address()}</p><p class="code" aria-label="Code de la partie">${esc(s.code)}</p><button class="here" id="here">Jouer sur cet ordinateur</button></section>
+    app.innerHTML = `<div class="lobby"><section class="invite"><img class="sac" src="/logo.svg" alt=""><h1>#inertedanslesac</h1><div class="qr">${join?.svg || ''}</div><p class="link">${address()}</p><p class="code" aria-label="Code de la partie">${esc(s.code)}</p><button class="here" id="here">Jouer sur cet ordinateur</button></section>
       <section class="room"><header><h2 id="count"></h2><p id="lead"></p></header><div class="club"><div class="floor"></div><ul id="crowd"></ul></div>
       <div class="row"><button class="main" id="prep">Préparer la partie</button><button class="ghost" id="one">Un seul jeu</button><button class="ghost" id="hall">Classement général</button><span id="snd">${soundButton()}</span></div></section></div>`;
     $('#hall').onclick = openHall;
@@ -95,6 +96,13 @@ function renderLobby() {
   known.forEach(li => li.remove());
   if (setupBox.open) drawSetup();
 }
+// Une danse ou une bêtise demandée depuis un téléphone ; les coups touchent le voisin le plus proche
+function emoteLive({ id, e }) {
+  const all = [...document.querySelectorAll('#crowd li')], li = all.find(o => o.dataset.id === id), E = EMOTES.find(o => o.id === e); if (state?.phase !== 'lobby' || !li || !E) return;
+  const at = o => { const r = o.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [x, y] = at(li), foe = E.hit && all.filter(o => o !== li).map(o => [o, ...at(o)]).sort((a, b) => Math.hypot(a[1] - x, (a[2] - y) * 1.5) - Math.hypot(b[1] - x, (b[2] - y) * 1.5))[0], side = foe && foe[1] < x ? -1 : 1;
+  const near = foe ? [foe[1] - x - side * li.offsetWidth * 0.42, foe[2] - y] : [0, 0]; playEmote(li.querySelector('button'), e, side, near); tune(...E.notes);
+  if (foe) setTimeout(() => { if (!foe[0].isConnected) return; playEmote(foe[0].querySelector('button'), 'aie', side); beep(110, 0.2, 'square', 0, 0.2); beep(70, 0.28, 'sawtooth', 0.03, 0.2); }, E.hit);
+}
 // Choisit le nombre de rangées qui donne les personnages les plus grands possible.
 function fitCrowd() {
   const crowd = $('#crowd'), n = state?.players.length;
@@ -111,13 +119,13 @@ function fitCrowd() {
 addEventListener('resize', fitCrowd);
 const setupBox = $('#setup'), who = $('#who');
 // Une manette dans une petite fenêtre, pour jouer sans téléphone
-const playHere = () => window.open(`/?c=${state.code}`, 'manette', 'popup,width=420,height=820');
+const playHere = () => window.open(`/jouer?c=${state.code}`, 'manette', 'popup,width=420,height=820');
 let quickOpen = false;
 function openQuick() { quickOpen = true; setupBox.showModal(); drawSetup(); }
 function drawSetup() {
   if (quickOpen) return mountQuick(setupBox, { catalog, humans: state.humans, onClose: () => setupBox.close(), onPlay: m => net.send(m) });
   mountSetup(setupBox, {
-    settings: state.settings, catalog, custom: custom.length, players: state.players.length,
+    settings: state.settings, catalog, custom: custom.length, players: state.players.length, humans: state.humans,
     onChange: x => net.send({ t: 'settings', settings: x }), onClose: () => setupBox.close(), onEdit: openEditor, onStart: () => net.send({ t: 'start' }),
   });
 }
@@ -215,7 +223,7 @@ function duelLive(m) {
 let kartView = null, motors = [];
 const raceSound = e => ({
   beep: () => beep(440, 0.18, 'square'), go: () => beep(880, 0.6, 'square'), item: () => tune(784, 988), boost: () => beep(300, 0.35, 'sawtooth', 0, 0.12), drift: () => tune(880, 1175), lost: () => beep(160, 0.15, 'sawtooth', 0, 0.1), ready: () => beep(1250, 0.05, 'triangle', 0, 0.09), mini: () => beep(520, 0.25, 'sawtooth', 0, 0.12), box: () => beep(1100, 0.08), drop: () => beep(500, 0.12), fire: () => beep(900, 0.25, 'sawtooth', 0, 0.1),
-  star: () => tune(523, 659, 784, 1046, 1318), snail: () => { beep(420, 0.25, 'triangle', 0, 0.2); beep(300, 0.3, 'triangle', 0.2, 0.2); beep(200, 0.5, 'triangle', 0.42, 0.2); }, slow: () => { beep(320, 0.14, 'sawtooth', 0, 0.12); beep(190, 0.24, 'sawtooth', 0.12, 0.12); }, block: () => beep(1300, 0.15, 'square', 0, 0.1), hit: () => { beep(200, 0.35, 'sawtooth', 0, 0.2); beep(140, 0.4, 'square', 0.08, 0.12); }, boom: () => { beep(70, 0.6, 'sawtooth', 0, 0.35); beep(48, 0.8, 'square', 0.04, 0.2); }, crash: () => beep(120, 0.18, 'square', 0, 0.2), bump: () => beep(95, 0.1, 'square', 0, 0.14), jump: () => beep(420, 0.2), land: () => beep(110, 0.12, 'triangle', 0, 0.2), done: () => tune(523, 659, 784, 1046),
+  star: () => tune(523, 659, 784, 1046, 1318), tow: () => { beep(420, 0.3, 'sawtooth', 0, 0.1); beep(840, 0.25, 'triangle', 0.08, 0.1); }, snail: () => { beep(420, 0.25, 'triangle', 0, 0.2); beep(300, 0.3, 'triangle', 0.2, 0.2); beep(200, 0.5, 'triangle', 0.42, 0.2); }, slow: () => { beep(320, 0.14, 'sawtooth', 0, 0.12); beep(190, 0.24, 'sawtooth', 0.12, 0.12); }, block: () => beep(1300, 0.15, 'square', 0, 0.1), hit: () => { beep(200, 0.35, 'sawtooth', 0, 0.2); beep(140, 0.4, 'square', 0.08, 0.12); }, boom: () => { beep(70, 0.6, 'sawtooth', 0, 0.35); beep(48, 0.8, 'square', 0.04, 0.2); }, crash: () => beep(120, 0.18, 'square', 0, 0.2), bump: () => beep(95, 0.1, 'square', 0, 0.14), jump: () => beep(420, 0.2), land: () => beep(110, 0.12, 'triangle', 0, 0.2), done: () => tune(523, 659, 784, 1046),
 }[e.type]?.());
 // Un ronronnement discret par pilote
 function engines(karts) {
@@ -224,7 +232,7 @@ function engines(karts) {
   motors.forEach((m, i) => { const k = karts[i], now = audio.currentTime; m.g.gain.setTargetAtTime(k && k.done === null ? 0.028 / Math.sqrt(karts.length) : 0, now, 0.1); if (k) m.o.frequency.setTargetAtTime(48 + i * 5 + k.v * 2.3 + (k.boost ? 30 : 0), now, 0.06); });
 }
 const arenaSound = e => ({
-  beep: () => raceSound(e), go: () => raceSound(e), hit: () => beep(130, 0.08, 'square', 0, 0.1), smash: () => { beep(190, 0.16, 'sawtooth', 0, 0.2); beep(90, 0.2, 'square', 0.02, 0.18); }, dash: () => beep(500, 0.09, 'sawtooth', 0, 0.06), fall: () => { beep(520, 0.12); beep(330, 0.14, 'triangle', 0.1); beep(180, 0.3, 'triangle', 0.22); }, ko: () => { beep(240, 0.2, 'sawtooth', 0, 0.2); beep(120, 0.35, 'square', 0.12, 0.16); }, boom: () => raceSound({ type: 'boom' }), shoot: () => beep(state.round.type === 'archer' ? 900 : 620, 0.05, 'square', 0, 0.05), hurt: () => beep(170, 0.14, 'sawtooth', 0, 0.16), splat: () => beep(260, 0.07, 'triangle', 0, 0.16), pick: () => tune(784, 1046), serve: () => beep(1400, 0.06, 'triangle', 0, 0.12), drink: () => { beep(520, 0.09, 'sine', 0, 0.22); beep(390, 0.1, 'sine', 0.12, 0.22); beep(620, 0.12, 'sine', 0.24, 0.22); tune(659, 880); }, jump: () => beep(430, 0.12, 'triangle', 0, 0.1), burn: () => beep(80, 0.5, 'sawtooth', 0, 0.28), kick: () => beep(150, 0.1, 'triangle', 0, 0.3), but: () => { tune(523, 659, 784, 1046, 1318); beep(65, 0.7, 'sawtooth', 0, 0.25); }, goal: () => tune(659, 784, 1046), wave: () => { beep(98, 0.6, 'sawtooth', 0, 0.2); beep(104, 0.6, 'sawtooth', 0.05, 0.2); }, zone: () => tune(660, 550), round: () => tune(440, 660), eat: () => beep(980, 0.04, 'triangle', 0, 0.08), warn: () => { beep(300, 0.1, 'square', 0, 0.08); beep(300, 0.1, 'square', 0.16, 0.08); }, fin: () => tune(523, 659, 784, 1046), light: () => (e.v === 'red' ? beep(150, 0.35, 'square', 0, 0.22) : e.v === 'green' ? tune(660, 880) : beep(440, 0.12, 'square', 0, 0.12)),
+  beep: () => raceSound(e), go: () => raceSound(e), tick: () => beep(e.v <= 3 ? 990 : 660, 0.09, 'square', 0, 0.1), shield: () => beep(1500, 0.06, 'triangle', 0, 0.1), clash: () => { beep(320, 0.12, 'square', 0, 0.2); beep(110, 0.3, 'sawtooth', 0.02, 0.24); }, plus: () => tune(988, 1319), up: () => tune(523, 784, 1046, 1568), rocket: () => { beep(180, 0.5, 'sawtooth', 0, 0.2); beep(900, 0.3, 'sine', 0, 0.08); }, blast: () => raceSound({ type: 'boom' }), crate: () => { beep(210, 0.08, 'square', 0, 0.18); beep(140, 0.14, 'sawtooth', 0.05, 0.16); }, boss: () => { beep(62, 1.1, 'sawtooth', 0, 0.3); beep(66, 1.1, 'square', 0.1, 0.16); beep(55, 1.2, 'sawtooth', 0.5, 0.3); }, hit: () => beep(130, 0.08, 'square', 0, 0.1), smash: () => { beep(190, 0.16, 'sawtooth', 0, 0.2); beep(90, 0.2, 'square', 0.02, 0.18); }, dash: () => beep(500, 0.09, 'sawtooth', 0, 0.06), fall: () => { beep(520, 0.12); beep(330, 0.14, 'triangle', 0.1); beep(180, 0.3, 'triangle', 0.22); }, ko: () => { beep(240, 0.2, 'sawtooth', 0, 0.2); beep(120, 0.35, 'square', 0.12, 0.16); }, boom: () => raceSound({ type: 'boom' }), shoot: () => beep(state.round.type === 'archer' ? 900 : 620, 0.05, 'square', 0, 0.05), hurt: () => beep(170, 0.14, 'sawtooth', 0, 0.16), splat: () => beep(260, 0.07, 'triangle', 0, 0.16), pick: () => tune(784, 1046), serve: () => beep(1400, 0.06, 'triangle', 0, 0.12), drink: () => { beep(520, 0.09, 'sine', 0, 0.22); beep(390, 0.1, 'sine', 0.12, 0.22); beep(620, 0.12, 'sine', 0.24, 0.22); tune(659, 880); }, jump: () => beep(430, 0.12, 'triangle', 0, 0.1), burn: () => beep(80, 0.5, 'sawtooth', 0, 0.28), kick: () => beep(150, 0.1, 'triangle', 0, 0.3), but: () => { tune(523, 659, 784, 1046, 1318); beep(65, 0.7, 'sawtooth', 0, 0.25); }, goal: () => tune(659, 784, 1046), wave: () => { beep(98, 0.6, 'sawtooth', 0, 0.2); beep(104, 0.6, 'sawtooth', 0.05, 0.2); }, zone: () => tune(660, 550), round: () => tune(440, 660), eat: () => beep(980, 0.04, 'triangle', 0, 0.08), warn: () => { beep(300, 0.1, 'square', 0, 0.08); beep(300, 0.1, 'square', 0.16, 0.08); }, fin: () => tune(523, 659, 784, 1046), light: () => (e.v === 'red' ? beep(150, 0.35, 'square', 0, 0.22) : e.v === 'green' ? tune(660, 880) : beep(440, 0.12, 'square', 0, 0.12)),
 }[e.type]?.());
 async function renderArena() {
   const s = state; app.innerHTML = '<div class="kart"><div class="center"><h1>En place…</h1></div></div>';

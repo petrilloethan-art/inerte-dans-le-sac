@@ -137,6 +137,22 @@ function confetti(duration = 4000) {
 const face = look => avatarSVG(look, 'head');
 const body = look => avatarSVG(look, 'body');
 
+// ---------- Danses et bêtises du salon ----------
+// hit : délai avant que le voisin prenne le coup ; prop : ce qui apparaît à côté du personnage
+const EMOTES = [
+  { id: 'floss', name: 'Floss', icon: '🕺', notes: [523, 659, 523, 784] }, { id: 'dab', name: 'Dab', icon: '😎', notes: [392, 784] },
+  { id: 'robot', name: 'Robot', icon: '🤖', notes: [220, 330, 220, 440] }, { id: 'salto', name: 'Salto', icon: '🤸', notes: [440, 660, 880] },
+  { id: 'toupie', name: 'Toupie', icon: '🌀', notes: [330, 392, 494, 587, 698] }, { id: 'moonwalk', name: 'Moonwalk', icon: '🌙', notes: [294, 349, 294, 440] },
+  { id: 'pied', name: 'Coup de pied', icon: '🦵', notes: [247], hit: 480 }, { id: 'poireau', name: 'Coup de légume', icon: '🥕', notes: [262], hit: 560, prop: '🥕' },
+  { id: 'sante', name: 'Santé', icon: '🍻', notes: [659, 784, 988], prop: '🍺' }, { id: 'inerte', name: 'Inerte', icon: '💤', notes: [440, 330, 220, 147], prop: '💤' },
+];
+function playEmote(el, id, side = 1, [x, y] = [0, 0]) {
+  if (!el) return; clearTimeout(el.emote); el.querySelectorAll('.prop').forEach(p => p.remove()); el.className = el.className.replace(/ ?\bem(-\w+)?\b/g, ''); void el.offsetWidth;
+  el.classList.add('em', `em-${id}`); el.style.setProperty('--side', side); el.style.setProperty('--dx', `${x}px`); el.style.setProperty('--dy', `${y}px`);
+  const prop = id === 'aie' ? '💥' : EMOTES.find(e => e.id === id)?.prop; if (prop) { const p = document.createElement('i'); p.className = 'prop'; p.textContent = prop; el.append(p); }
+  el.emote = setTimeout(() => { el.className = el.className.replace(/ ?\bem(-\w+)?\b/g, ''); el.querySelectorAll('.prop').forEach(p => p.remove()); }, id === 'aie' ? 1100 : id === 'inerte' ? 3600 : 2500);
+}
+
 // ---------- Un seul jeu ----------
 function mountQuick(el, o) {
   const q = { bots: 3, level: 1, ...(store.get('quick') || {}) }, alone = o.humans < 2, scroll = el.querySelector('.setup-body')?.scrollTop || 0;
@@ -162,7 +178,7 @@ function mountQuick(el, o) {
 }
 
 // ---------- Menu du meneur (identique sur la TV et sur son téléphone) ----------
-const SPICY = [['Aucun', 'Tout public'], ['Coquin', 'Flirt et relations'], ['Chaud', 'Vie intime'], ['Très cru', 'Sans filtre']];
+const SPICY = [['Aucun', 'Tout public'], ['Coquin', 'Flirt et relations'], ['Chaud', 'Vie intime'], ['Très cru', 'Sans filtre'], ['CUCU', 'Le pire du pire']];
 function mountSetup(el, o) {
   const s = o.settings, on = (list, id) => list.includes(id), scroll = el.querySelector('.setup-body')?.scrollTop || 0;
   const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(([v, n, d]) => `<button type="button" data-v='${JSON.stringify(v)}' aria-pressed="${s[key] === v}"><b>${n}</b>${d ? `<small>${d}</small>` : ''}</button>`).join('')}</div>`;
@@ -171,9 +187,10 @@ function mountSetup(el, o) {
   el.innerHTML = `<div class="setup-head"><h2>Prépare la partie</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">
       <section><h3>Au programme</h3>${seg('mix', [['mix', 'Mélange', 'Jeux et questions'], ['minis', 'Jeux', 'Mini-jeux et duels'], ['questions', 'Questions', 'Uniquement']])}</section>
+      ${o.humans === 1 ? `<section class="two"><div><h3>Robots</h3><div class="step-in"><button type="button" data-bots="-1" aria-label="Moins de robots" ${s.bots <= 0 ? 'disabled' : ''}>−</button><output>${s.bots}</output><button type="button" data-bots="1" aria-label="Plus de robots" ${s.bots >= 9 ? 'disabled' : ''}>+</button></div></div><div><h3>Leur niveau</h3>${seg('level', [[0, 'Facile'], [1, 'Moyen'], [2, 'Fort']])}</div></section>` : ''}
       ${s.mix === 'questions' ? '' : `<section>${head('Tous ensemble sur la TV', 'minis', o.catalog.minis.filter(m => m.arena))}${grid('minis', o.catalog.minis.filter(m => m.arena))}</section><section>${head('Mini-jeux', 'minis', o.catalog.minis.filter(m => !m.arena))}${grid('minis', o.catalog.minis.filter(m => !m.arena))}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
-      ${s.mix === 'minis' ? '' : `<section>${head('À vous de créer', 'cats', o.catalog.cats.filter(c => c.make))}${grid('cats', o.catalog.cats.filter(c => c.make))}</section><section>${head('Questions', 'cats', o.catalog.cats.filter(c => !c.make))}${grid('cats', o.catalog.cats.filter(c => !c.make))}${o.onEdit ? `<button type="button" class="ghost" data-act="edit">✏️ Mes questions (${o.custom})</button>` : ''}</section>
-      <section><h3>Questions pimentées</h3>${seg('spicy', SPICY.map(([n, d], i) => [i, (i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
+      ${s.mix === 'minis' ? '' : `${s.mix === 'mix' && !s.cats.length && !s.spicy && !o.custom ? '<p class="hint">Aucune question choisie : il n’y aura que des jeux.</p>' : ''}<section>${head('À vous de créer', 'cats', o.catalog.cats.filter(c => c.make))}${grid('cats', o.catalog.cats.filter(c => c.make))}</section><section>${head('Questions', 'cats', o.catalog.cats.filter(c => !c.make))}${grid('cats', o.catalog.cats.filter(c => !c.make))}${o.onEdit ? `<button type="button" class="ghost" data-act="edit">✏️ Mes questions (${o.custom})</button>` : ''}</section>
+      <section><h3>Questions pimentées</h3>${seg('spicy', SPICY.map(([n, d], i) => [i, (i === 4 ? '🍑 ' : i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
       <section><h3>Mode à boire</h3>${seg('drink', [[true, '🍺 Avec', 'La minorité boit, la roue fait le reste'], [false, 'Sans', 'Juste des points']])}</section>
       <section class="two"><div><h3>Nombre d’épreuves</h3><div class="step-in"><button type="button" data-step="-3" aria-label="Moins">−</button><output>${s.count}</output><button type="button" data-step="3" aria-label="Plus">+</button></div></div>
         <div><h3>Rythme</h3>${seg('auto', [[false, 'Manuel', 'Le meneur avance'], [true, 'Auto', 'Tout s’enchaîne']])}</div></section>
@@ -186,10 +203,11 @@ function mountSetup(el, o) {
     if (list) o.onChange({ [list]: on(s[list], b.dataset.id) ? s[list].filter(x => x !== b.dataset.id) : [...s[list], b.dataset.id] });
     else if (key) {
       const v = JSON.parse(b.dataset.v);
-      if (key === 'spicy' && v && !s.spicy && !confirm('Questions sur le sexe et les relations : tous les joueurs sont-ils majeurs et d’accord ?')) return;
+      if (key === 'spicy' && v && (!s.spicy || v === 4) && !confirm('Questions sur le sexe et les relations : tous les joueurs sont-ils majeurs et d’accord ?')) return;
       if (key === 'drink' && v && !confirm('Mode à boire réservé aux adultes. On active ?')) return;
       o.onChange({ [key]: v });
     } else if (b.dataset.all) { const k = b.dataset.all, ids = b.dataset.ids.split(','), rest = s[k].filter(x => !ids.includes(x)); o.onChange({ [k]: ids.every(x => s[k].includes(x)) ? rest : [...rest, ...ids] }); }
+    else if (b.dataset.bots) o.onChange({ bots: Math.min(9, Math.max(0, s.bots + Number(b.dataset.bots))) });
     else if (b.dataset.step) o.onChange({ count: Math.min(40, Math.max(3, s.count + Number(b.dataset.step))) });
     else o['on' + { close: 'Close', edit: 'Edit', start: 'Start' }[b.dataset.act]]?.();
   };

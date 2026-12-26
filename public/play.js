@@ -1,5 +1,6 @@
 const app = $('#app');
 const urlCode = (new URLSearchParams(location.search).get('c') || '').toUpperCase().slice(0, 4);
+let rank = null; // ma place en direct pendant un mini-jeu
 let session = store.get('player') || {};   // { code, token }
 let profile = store.get('profile') || {};
 profile = { name: profile.name || '', look: profile.look || randomLook() };
@@ -24,6 +25,7 @@ const net = connect(() => {
   } else if (m.t === 'state') { state = m; render(); }
   else if (m.t === 'dash') { if (state) state.kart = m.d; drawKart?.(m.d); }
   else if (m.t === 'nope') nope?.(m.close);
+  else if (m.t === 'rank') { rank = m; }
   else if (m.t === 'noroom') {
     // Après un redémarrage du serveur, la TV met quelques secondes à restaurer la partie.
     if (session.token && retries++ < 10) {
@@ -47,7 +49,7 @@ function showJoin(error) {
   key = '';
   const code = urlCode || '';
   app.innerHTML = `<form class="join">
-    <p class="logo">#inerte dans le sac</p><h1>Rejoins la partie</h1>
+    <img class="sac" src="/logo.svg" alt=""><p class="logo">#inertedanslesac</p><h1>Rejoins la partie</h1>
     ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
     <label>Code affiché sur la TV<input id="code" value="${esc(code)}" maxlength="4" autocapitalize="characters" autocomplete="off" required pattern="[A-Za-z]{4}"></label>
     <label>Ton prénom ou pseudo<input id="name" value="${esc(profile.name)}" maxlength="14" autocomplete="off" required></label>
@@ -108,8 +110,9 @@ function render() {
 
   if (s.paused) center('Tous devant la TV !', 'Le compte à rebours est lancé.');
   else if (s.phase === 'lobby') {
-    center('Tu es dans la partie', s.chef ? 'Tu es le meneur : à toi de choisir les jeux.' : 'Regarde la TV, ça démarre bientôt.', `<div class="hero">${body(me.look)}</div>${s.chef ? '<button class="main" id="prep">Préparer la partie</button><button class="ghost" id="one">Un seul jeu</button>' : ''}<button class="ghost" id="dress">Changer de tenue</button>`);
+    center('Tu es dans la partie', s.chef ? 'Tu es le meneur : à toi de choisir les jeux.' : 'Regarde la TV, ça démarre bientôt.', `<div class="hero">${body(me.look)}</div><div class="emotes">${EMOTES.map(e => `<button type="button" data-e="${e.id}"><i>${e.icon}</i>${e.name}</button>`).join('')}</div>${s.chef ? '<button class="main" id="prep">Préparer la partie</button><button class="ghost" id="one">Un seul jeu</button>' : ''}<button class="ghost" id="dress">Changer de tenue</button>`);
     if (s.chef) { $('#prep').onclick = () => { panel = 'setup'; drawSetup(); }; $('#one').onclick = () => { panel = 'quick'; drawQuick(); }; }
+    $('.emotes').onclick = e => { const b = e.target.closest('button'); if (!b) return; net.send({ t: 'emote', e: b.dataset.e }); playEmote($('.hero'), b.dataset.e); buzz(25); };
     $('#dress').onclick = () => { panel = 'look'; profile.look = { ...me.look }; wardrobe(() => { panel = null; key = ''; net.send({ t: 'look', look: profile.look }); render(); }); };
   }
   else if (s.phase === 'intro') {
@@ -191,7 +194,7 @@ function drawSetup() {
   key = '';
   if (!app.querySelector('.setup')) app.innerHTML = '<div class="setup"></div>';
   mountSetup($('.setup'), {
-    settings: state.settings, catalog, custom: state.customCount, players: state.count,
+    settings: state.settings, catalog, custom: state.customCount, players: state.count, humans: state.humans,
     onChange: x => net.send({ t: 'settings', settings: x }), onClose: () => { panel = null; render(); }, onStart: () => net.send({ t: 'start' }),
   });
 }
@@ -321,8 +324,10 @@ function renderArena(s, center) {
   drawKart = d => {
     const hearts = d.lives !== null && d.lives !== undefined ? '♥'.repeat(Math.max(0, d.lives)) : d.hp !== null && d.hp !== undefined ? (d.hp > 9 ? `${d.hp} %` : '♥'.repeat(Math.max(0, d.hp))) : '', team = d.team === null || d.team === undefined ? '' : `<b class="t${d.team}">${['Bleu', 'Rouge'][d.team]}</b>`;
     $('#amsg').innerHTML = `${team}<span>${d.rank}${d.rank === 1 ? 'er' : 'e'}</span> ${d.done ? 'Terminé !' : d.out ? 'Éliminé' : d.wait ? 'Tu reviens…' : `${d.fx ? `<em class="fx">${FX[d.fx][0]} ${FX[d.fx][1]}</em>` : hearts}${d.hint && !d.fx ? ` <em>${esc(d.hint)}</em>` : ''}`}`; pad.classList.toggle('dead', !!d.out && !d.done);
-    // Feu rouge, feu vert : tout l'écran prend la couleur du feu et dit quoi faire
-    pad.dataset.light = d.out || d.done ? '' : d.caught ? 'caught' : d.light || ''; $('.feutel').textContent = { caught: 'TU AS BOUGÉ !', green: 'AVANCE !', orange: 'LÂCHE TOUT !', red: 'NE BOUGE PLUS !' }[pad.dataset.light] || (d.done ? '' : d.why || d.cue?.[0] || ''); pad.dataset.cue = d.done || d.light ? '' : d.why ? 'why' : d.cue?.[1] || ''; if (d.cue?.[1] === 'danger' && d.cue[0] !== old.cue?.[0]) buzz(35); if (d.light && d.light !== old.light) buzz(d.light === 'green' ? 60 : d.light === 'orange' ? [50, 40, 50] : 220); act.classList.toggle('cool', !d.ready);
+    // Feu rouge, feu vert : tout l'écran prend la couleur du feu
+    pad.dataset.light = d.out || d.done ? '' : d.caught ? 'caught' : d.light || ''; $('.feutel').textContent = pad.dataset.light === 'caught' ? 'Tu as bougé' : d.done ? '' : d.why || ''; if (d.light && d.light !== old.light) buzz(d.light === 'green' ? 60 : d.light === 'orange' ? [50, 40, 50] : 220); act.classList.toggle('cool', !d.ready);
+    // Touché : l'écran rougit et le téléphone vibre fort ; j'ai touché : petite vibration et bouton qui s'allume
+    const blink = (el, c) => { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); }; if (d.ouch > old.ouch) { blink(pad, 'ouch'); buzz(130); } if (d.hits > old.hits) { blink(act, 'touch'); buzz(22); }
     if (d.go && old.go === false) buzz(150); if (d.wait && !old.wait) buzz([160, 60, 160]); if (d.out && !old.out) buzz(500); if (d.hp < old.hp) buzz(90); if (d.fx && d.fx !== old.fx) buzz(d.fx === 'pompette' ? [70, 50, 70, 50, 70] : [40, 30, 90]); pad.classList.toggle('pompette', d.fx === 'pompette'); old = d;
   };
   drawKart(s.kart || { rank: 1, go: false, ready: true });
@@ -398,7 +403,7 @@ function renderPlay(s, top, center) {
     app.innerHTML = '<canvas class="mini"></canvas>';
     let sent = 0, now = 0;
     clock = setInterval(() => { if (now !== sent) answer({ s: sent = now }); }, 200);
-    stopMini = Minis.start($('.mini'), r.type, { seed: r.seed, duration: Math.max(500, s.remaining - 600), score: n => { now = n; }, over: n => { answer({ s: n, over: true }); buzz([80, 40, 80]); } });
+    rank = null; stopMini = Minis.start($('.mini'), r.type, { rank: () => rank, seed: r.seed, duration: Math.max(500, s.remaining - 600), score: n => { now = n; }, over: n => { answer({ s: n, over: true }); buzz([80, 40, 80]); } });
     return;
   }
   if (s.me.done) return center(r.type === 'vote' ? 'A voté !' : 'C’est noté', 'On attend les autres.');

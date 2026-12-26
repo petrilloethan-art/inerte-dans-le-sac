@@ -506,21 +506,27 @@ function create(type, W, H, seed, on) {
 }
 
 // Branche un jeu sur un <canvas> plein écran ; renvoie une fonction d'arrêt.
-function start(canvas, type, { seed, duration, score, over }) {
+function start(canvas, type, { seed, duration, score, over, rank }) {
   const g = canvas.getContext('2d'), ratio = Math.min(devicePixelRatio || 1, 2.5), W = 360, H = Math.round(W * innerHeight / innerWidth);
   canvas.width = innerWidth * ratio; canvas.height = innerHeight * ratio;
-  const k = canvas.width / W, game = create(type, W, H, seed, { score, over, burst: () => navigator.vibrate?.(15) });
-  let raf, last = performance.now(), end = last + duration, acc = 0;
+  const k = canvas.width / W, RUSH = duration > 22000 ? 8000 : 0;
+  // Dans les huit dernières secondes, chaque point gagné compte double
+  let raw = 0, sum = 0, bump = 0, shake = 0, was = null, moved = 0, raf, last = performance.now(), end = last + duration, acc = 0; const left = () => end - performance.now(), rush = () => RUSH && left() < RUSH;
+  const game = create(type, W, H, seed, { score: n => { const d = n - raw; raw = n; sum = Math.max(0, sum + (d > 0 && rush() ? d * 2 : d)); if (d > 0) bump = 1; else shake = 1; score(sum); }, over: () => { shake = 1.6; over(sum); }, burst: () => navigator.vibrate?.(15) });
   const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
   canvas.onpointerdown = e => { e.preventDefault(); game.down(...at(e)); };
   canvas.onpointermove = e => { for (const p of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) game.move(...at(p)); };
   canvas.onpointerup = canvas.onpointercancel = () => game.up();
   (function frame(now) {
     raf = requestAnimationFrame(frame);
-    acc += Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); acc += dt; last = now; bump = Math.max(0, bump - dt * 4); shake = Math.max(0, shake - dt * 3); moved = Math.max(0, moved - dt);
     while (acc >= 1 / 120) { if (now < end) game.update(1 / 120); acc -= 1 / 120; } // pas fixe : même jeu sur tous les écrans
-    g.setTransform(k, 0, 0, k, 0, 0); game.draw(g);
-    text(g, String(game.total), 18, 40, 44, '#fff', 'left'); text(g, String(Math.max(0, Math.ceil((end - now) / 1000))), W - 18, 40, 32, '#ffd23f', 'right');
+    const j = shake * shake * 5; g.setTransform(k, 0, 0, k, (Math.random() - 0.5) * j * k, (Math.random() - 0.5) * j * k); game.draw(g); g.setTransform(k, 0, 0, k, 0, 0);
+    const sec = Math.max(0, Math.ceil((end - now) / 1000)), hot = rush() && sec > 0 && !game.done, beat = 1 - ((end - now) % 1000) / 1000;
+    if (hot) { g.strokeStyle = `rgba(255,120,60,${0.9 - beat * 0.6})`; g.lineWidth = 12; g.strokeRect(0, 0, W, H); }
+    text(g, String(sum), 18, 40, 44 + bump * 14, bump > 0.3 ? '#ffd23f' : '#fff', 'left'); text(g, String(sec), W - 18, 40, hot ? 34 + (1 - beat) * 12 : 32, hot ? '#ff7a5a' : '#ffd23f', 'right');
+    if (hot && sec > 4) text(g, 'POINTS DOUBLÉS !', W / 2, 54, 18 + (1 - beat) * 3, '#ff9a5a');
+    const o = rank?.(); if (o) { if (was !== null && o.r !== was) moved = 1.2; was = o.r; text(g, `${o.r}${o.r === 1 ? 'er' : 'e'}`, W / 2, 30, 26 + moved * 8, o.r === 1 ? '#ffd23f' : '#fff'); if (o.name && !(hot && sec > 4)) text(g, o.first ? (o.gap ? `+${o.gap} sur ${o.name}` : `à égalité avec ${o.name}`) : `${o.gap} derrière ${o.name}`, W / 2, 52, 14, '#ffffffcc'); }
   })(last);
   return () => { cancelAnimationFrame(raf); canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = null; };
 }
