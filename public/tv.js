@@ -50,7 +50,7 @@ function render() {
     if (k === key && ['reveal', 'scores', 'drinks', 'end'].includes(s.phase)) return drawStrip();
   if (k === key) { if (s.duel) return drawDuel(); if (s.jass) return JassUI.updateTv(app, s); if (s.phase === 'bet') return drawBets(); if (CREATE[s.st?.stage]) return updateCreative(); return updateDone(); }
   resetReading(); key = k; pickSong(s);
-  clearInterval(clock);
+  clearInterval(clock); if (s.phase !== 'end' || s.finale?.step === 'final') stopEnd();
   kartView?.stop(); kartView = null;
   document.body.dataset.signal = '';
   if (setupBox.open) setupBox.close();
@@ -69,18 +69,14 @@ function renderLobby() {
   const s = state, n = s.players.length;
   bar.hidden = true;
   document.body.dataset.signal = '';
-  clearInterval(clock);
+  clearInterval(clock); stopEnd();
   kartView?.stop(); kartView = null;
   if (key !== 'lobby') {
     key = 'lobby'; pickSong(s);
     app.innerHTML = `<div class="lobby"><section class="invite"><img class="sac" src="/logo.svg" alt=""><h1>#inertedanslesac</h1><div class="qr">${join?.svg || ''}</div><p class="link">${address()}</p><p class="code" aria-label="Code de la partie">${esc(s.code)}</p><button class="here" id="here">Jouer sur cet ordinateur</button></section>
       <section class="room"><header><h2 id="count"></h2><p id="lead"></p></header><div class="club"><div class="floor"></div><ul id="crowd"></ul></div>
-      <div class="row"><button class="main" id="prep">Tournoi</button><button class="ghost" id="one">Jeu libre</button><button class="ghost" id="hall">Classement général</button><button class="ghost" id="mix18" title="Changer de bande-son">${arcadeMix ? "♫ Arcade" : "♫ Nuit du Sud"}</button><span id="snd">${soundButton()}</span></div></section></div>`;
-    $('#mix18').onclick = e => {
-      arcadeMix = !arcadeMix; store.set('arcadeMix',arcadeMix);
-      e.currentTarget.textContent = arcadeMix ? '♫ Arcade' : '♫ Nuit du Sud';
-      jukebox('lobby');
-    };
+      <div class="row"><button class="main" id="prep">Tournoi</button><button class="ghost" id="one">Jeu libre</button><button class="ghost" id="hall">Classement général</button><button class="ghost" id="mix" title="Changer de bande-son">${mixName()}</button><span id="snd">${soundButton()}</span></div></section></div>`;
+    $('#mix').onclick = e => { arcadeMix = !arcadeMix; store.set('arcadeMix', arcadeMix); e.currentTarget.textContent = mixName(); jukebox('lobby'); };
     $('#hall').onclick = openHall;
     $('#one').onclick = openQuick; $('#here').onclick = playHere;
     $('#prep').onclick = () => { quickOpen = false; setupBox.showModal(); drawSetup(); };
@@ -183,7 +179,6 @@ function renderDuel() {
     tug: `<div class="ring tugring"><div class="mark"></div><div class="pull" id="pull"><div class="f0">${body(a.look)}</div><div class="rope"><i></i></div><div class="f1">${body(b.look)}</div></div></div>`,
     draw: `<div class="ring desert"><div class="f0">${body(a.look)}</div><div class="call" id="call">…</div><div class="f1">${body(b.look)}</div></div>`,
     penalty: '<div class="ring pitch"><div class="goal"></div><div class="keeper" id="keeper"></div><div class="ball" id="ball">⚽</div><div class="shooter" id="shooter"></div></div>',
-    four: '<div class="fourwrap" id="four"></div>',
     pong: '<div class="ring table"><div class="net"></div><div class="paddle p0"></div><div class="paddle p1"></div><div class="dot"></div></div>',
   }[g];
   app.innerHTML = `<div class="play duel"><header>${name(0)}<h1 id="say">${DUEL[g][0]}</h1>${name(1)}</header>${scene}</div>`;
@@ -216,9 +211,6 @@ function drawDuel() {
     say(show ? (d.info.win === null ? 'Égalité !' : `Point pour ${names[d.info.win]}`) : 'Main sur le holster');
     c.classList.toggle('fake', !!d.info?.fake); if (d.stage === 'wait' && d.info?.fake && c.dataset.f !== d.info.fake) beep(900, 0.18, 'square'); c.dataset.f = d.info?.fake || '';
     if (fresh && d.stage === 'go') beep(1200, 0.3, 'square'); if (fresh && show) beep(90, 0.4, 'sawtooth', 0, 0.35);
-  } else if (g === 'four') {
-    $('#four').innerHTML = `<div class="side0 ${d.turn === 0 ? 'on' : ''}">${body(u.fighters[0].look)}</div>${fourBoard(d)}<div class="side1 ${d.turn === 1 ? 'on' : ''}">${body(u.fighters[1].look)}</div>`;
-    say(d.stage === 'show' ? (d.info.win === null ? 'Match nul !' : `${names[d.info.win]} aligne quatre !`) : `À ${names[d.turn]} de jouer`); if (fresh && d.n) beep(d.stage === 'show' ? 880 : 260, 0.12, 'triangle', 0.25, 0.25);
   } else if (g === 'pong' && fresh && d.n) beep(220, 0.3, 'square');
 }
 function duelLive(m) {
@@ -233,6 +225,7 @@ let kartView = null, motors = [];
 const raceSound = e => ({
   beep: () => beep(440, 0.18, 'square'), go: () => beep(880, 0.6, 'square'), item: () => tune(784, 988), boost: () => beep(300, 0.35, 'sawtooth', 0, 0.12), drift: () => tune(880, 1175), lost: () => beep(160, 0.15, 'sawtooth', 0, 0.1), ready: () => beep(1250, 0.05, 'triangle', 0, 0.09), mini: () => beep(520, 0.25, 'sawtooth', 0, 0.12), box: () => beep(1100, 0.08), drop: () => beep(500, 0.12), fire: () => beep(900, 0.25, 'sawtooth', 0, 0.1),
   star: () => tune(523, 659, 784, 1046, 1318), tow: () => { beep(420, 0.3, 'sawtooth', 0, 0.1); beep(840, 0.25, 'triangle', 0.08, 0.1); }, snail: () => { beep(420, 0.25, 'triangle', 0, 0.2); beep(300, 0.3, 'triangle', 0.2, 0.2); beep(200, 0.5, 'triangle', 0.42, 0.2); }, slow: () => { beep(320, 0.14, 'sawtooth', 0, 0.12); beep(190, 0.24, 'sawtooth', 0.12, 0.12); }, block: () => beep(1300, 0.15, 'square', 0, 0.1), hit: () => { beep(200, 0.35, 'sawtooth', 0, 0.2); beep(140, 0.4, 'square', 0.08, 0.12); }, boom: () => { beep(70, 0.6, 'sawtooth', 0, 0.35); beep(48, 0.8, 'square', 0.04, 0.2); }, crash: () => beep(120, 0.18, 'square', 0, 0.2), bump: () => beep(95, 0.1, 'square', 0, 0.14), jump: () => beep(420, 0.2), land: () => beep(110, 0.12, 'triangle', 0, 0.2), done: () => tune(523, 659, 784, 1046),
+  slip: () => { beep(980, 0.12, 'sine', 0, 0.12); beep(620, 0.22, 'sine', 0.09, 0.12); }, rock: () => { beep(74, 0.28, 'triangle', 0, 0.3); beep(120, 0.1, 'square', 0, 0.08); },
 }[e.type]?.());
 // Un ronronnement discret par pilote
 function engines(karts) {
@@ -268,6 +261,9 @@ function renderStage() {
   const spot = (title, text = '') => `<div class="spot"><div class="champ">${body(hero.look)}</div><div><p class="kind">${title}</p>${text ? `<h1>${esc(text)}</h1>` : ''}</div></div>`;
   const rule = t => `<p class="rule">${t}</p>`;
   const html = {
+    pairWrite: () => `<h1>${esc(r.q)} ___ ou ___ ?</h1>${timer}${rule('Écris tes deux choix sur ton téléphone')}`,
+    pairVote: () => `<p class="kind">${st.n + 1} sur ${st.of}</p><h1>${esc(r.q)}…</h1>${timer}<div class="answers">${st.options.map((v,i)=>`<div class="c${i}"><b>${i?'B':'A'}</b><span>${esc(v)}</span></div>`).join('')}</div>`,
+    pairResult: seesaw,
     count: () => `<h1>${esc(r.q)}</h1>${timer}${rule('Répondez en secret, puis devinez le total')}`,
     write: () => `<h1>${esc(r.q)}</h1>${timer}${rule({ bluff: 'Inventez une fausse réponse crédible', punch: 'Écrivez la fin la plus drôle, sans pitié' }[r.type] || 'Écrivez votre réponse, elle reste anonyme')}`,
     pick: () => r.type === 'bluff' ? `<h1>${esc(r.q)}</h1>${timer}<div class="answers opts${st.opts.length > 5 ? " three" : ""}">${st.opts.map((o, i) => `<div class="c${i % 4}"><span>${esc(o)}</span></div>`).join('')}</div>` : `<p class="kind">${esc(r.q)}</p><h1 class="quote">« ${esc(st.text)} »</h1>${timer}${rule(`Qui a écrit ça ? Réponse ${st.n + 1} sur ${st.of}`)}`,
@@ -280,11 +276,20 @@ function renderStage() {
     judge: () => `${spot(esc(hero.name), 'Trois bonnes réponses ?')}${timer}${rule(esc(st.text))}`,
     read: () => `<p class="kind">Pendant les trois prochaines épreuves</p><h1>${esc(st.text)}</h1>${timer}`,
   }[k]();
-  app.innerHTML = `<div class="play">${html}</div>${k === 'talk' ? '' : done}`;
+  app.innerHTML = `<div class="play">${html}</div>${['talk', 'pairResult'].includes(k) ? '' : done}`;
+  if (k === 'pairResult') { tune(...(st.perfect ? [523, 659, 784, 1046] : Math.min(...st.votes) ? [392, 494] : [330, 262])); if (st.perfect) setTimeout(() => $('.seesaw.perfect') && confetti(2400), 700); return; }
   if (k === 'go') beep(880, 0.4, 'square'); else tune(392, 523);
   runTimer(s);
 }
 
+// Le verdict du 50/50 : ceux qui ont voté montent sur la planche, qui penche du côté le plus lourd
+function seesaw() {
+  const { st } = state, [a, b] = st.votes, n = a + b, tilt = n ? (b - a) / n : 0, deg = st.perfect ? 0 : Math.sign(tilt) * (4 + Math.abs(tilt) * 9), size = Math.min(26, 88 / Math.max(3, a, b));
+  const side = i => `<ul>${(st.camps?.[i] || []).map((id, k) => `<li style="--k:${k}">${body(player(id).look)}</li>`).join('')}</ul>`;
+  return `<h1>${st.perfect ? 'Équilibre parfait !' : n < 3 ? 'Pas assez de votes' : !a || !b ? 'Tous du même côté !' : 'Ça penche…'}</h1><p class="kind">${esc(player(st.author).name)} ${st.points ? `gagne ${nf(st.points * (state.double ? 2 : 1))} points` : 'ne gagne rien'}</p>
+    <div class="seesaw ${st.perfect ? 'perfect' : ''}" style="--deg:${deg.toFixed(1)}deg;--size:${size.toFixed(1)}vh"><div class="plank">${side(0)}${side(1)}</div><svg class="cheese" viewBox="0 0 200 120"><path d="M100 4L190 104H10Z" fill="#e7b84a"/><path d="M10 104H190V118H10Z" fill="#b9742f"/><circle cx="82" cy="66" r="9" fill="#c98f2d"/><circle cx="122" cy="84" r="12" fill="#c98f2d"/><circle cx="104" cy="40" r="6" fill="#c98f2d"/><circle cx="52" cy="90" r="7" fill="#c98f2d"/></svg></div>
+    <div class="answers sides">${st.options.map((v, i) => `<div class="c${i}"><b>${st.votes[i]}</b><span>${esc(v)}</span></div>`).join('')}</div>`;
+}
 function renderPlay() {
   if (state.st) return renderStage();
   if (state.round.type === 'kart') return renderKart();
@@ -361,7 +366,9 @@ function renderReveal() {
   }
   if (r.type === 'jass' && res.jass) { const w = res.jass.winner, n = res.right + res.wrong; app.innerHTML = `<div class="play"><h1>${w === null || w < 0 ? 'Égalité !' : `${JassUI.pair(s.grid, w)} gagnent !`}</h1>${JassUI.reveal(s.grid, res.jass)}${n ? `<p class="rule">${res.right} pari${res.right > 1 ? 's' : ''} gagné${res.right > 1 ? 's' : ''} sur ${n}</p>` : ''}</div>`; tune(523, 659, 784); return confetti(1600); }
   let html = '';
-  if ((html = creativeReveal(r, res))) {
+  if (r.type==='split') {
+    html = res.splits.length ? `<ol class="rows duos">${res.splits.slice(0, 7).map(c => `<li>${face(player(c.id).look)}<span>${esc(player(c.id).name)}</span><em>${esc(c.options[0])} <i>ou</i> ${esc(c.options[1])}</em><u>${c.votes.join(' – ')}</u><b>+${nf(res.rows.find(o => o.id === c.id)?.pts || 0)}</b></li>`).join('')}</ol>` : '<p class="rule">Personne n’a rien proposé.</p>';
+  } else if ((html = creativeReveal(r, res))) {
   } else if (r.type === 'quiz') {
     html = `<div class="answers n${r.choices.length}">${r.choices.map((c, i) => `<div class="c${i} ${i === res.solution ? 'right' : 'wrong'}"><b>${i === res.solution ? '✓' : LETTERS[i]}</b><span>${esc(c)}</span><em>${res.counts[i]}</em></div>`).join('')}</div>`;
     const fast = res.rows.filter(o => o.ok).sort((a, b) => b.pts - a.pts)[0];
@@ -396,7 +403,7 @@ function renderReveal() {
       ${early.length ? `<p class="rule">Trop tôt : ${early.map(o => esc(player(o.id).name)).join(', ')}</p>` : ''}`;
   }
   // Épreuves avec un vainqueur : il a droit à son moment
-  const top = [...res.rows].filter(o => !o.bet).sort((a, b) => b.pts - a.pts)[0], star = top && top.pts >= 300 && !['vote', 'never', 'dilemma', 'dare', 'seven', 'spy', 'bomb'].includes(r.type);
+  const top = [...res.rows].filter(o => !o.bet).sort((a, b) => b.pts - a.pts)[0], star = top && top.pts >= 300 && !['split', 'vote', 'never', 'dilemma', 'dare', 'seven', 'spy', 'bomb'].includes(r.type);
   app.innerHTML = `<div class="play"><h1>${esc(r.q || RULES[r.type][0])}</h1>${star ? `<div class="with-star"><div>${html}</div>${champion(top.id, `+${nf(top.pts)} points`)}</div>` : html}</div>`;
   if (r.type === 'draw') inkAll($('#ink'), res.ink);
   tune(523, 659, 784); if (star) confetti(1600);
@@ -446,7 +453,7 @@ function renderBar() {
 }
 // Les premiers et le dernier. Pendant les résultats, les points affichés restent ceux d'avant : le classement les révèle.
 function drawStrip() {
-  const el = $('#strip'); if (!el) return; const list = [...state.players].sort((a, b) => b.score - a.score);
+  const el = $('#strip'); if (!el) return; if (state.phase === 'end' && ['podium', 'shame'].includes(state.finale?.step)) { el.innerHTML = ''; return; } const list = [...state.players].sort((a, b) => b.score - a.score);
   if (!list.some(p => p.score)) { el.innerHTML = ''; return; }
   const li = (p, m) => `<li>${m}${face(p.look)}<span>${esc(p.name)}</span><b>${nf(p.score)}</b></li>`;
   el.innerHTML = list.slice(0, 3).map((p, i) => li(p, `<i>${['🥇', '🥈', '🥉'][i]}</i>`)).join('') + (list.length > 3 ? li(list.at(-1), '<i>🐌</i>') : '');
@@ -458,7 +465,9 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- Musique ----------
-let arcadeMix = store.get('arcadeMix') === true;
+let arcadeMix = store.get('arcadeMix') === true; const mixName = () => (arcadeMix ? '♫ Arcade' : '♫ Sud');
+// Partage de connexion allumé après coup : le QR code suit la nouvelle adresse
+if (/^(localhost|127\.)/.test(location.hostname)) setInterval(async () => { if (state?.phase !== 'lobby' || !join) return; try { const n = await (await fetch(`/api/join?c=${state.code}`)).json(); if (n.link === join.link) return; join = n; if ($('.lobby .qr')) { $('.lobby .qr').innerHTML = n.svg; $('.lobby .link').innerHTML = address(); } } catch {} }, 8000);
 let music = null, song = '', volume = store.get('volume') ?? 2;
 const LOUD = [0, 0.2, 0.42], soundButton = () => `<button class="ghost sound" title="Musique">${!audio || audio.state !== 'running' ? '🔈 Son' : ['🔇', '🔉', '🔊'][volume]}</button>`;
 function jukebox(name, o = {}) { song = [name, o]; if (!audio || audio.state !== 'running') return; music ||= Music.create(audio); music.volume(LOUD[volume]); music.play(name, {...o, arcade:arcadeMix}); }
@@ -470,9 +479,9 @@ function pickSong(s) {
   if (!midnight.hidden) return jukebox('victoire');
   if (s.phase === 'lobby') return jukebox('lobby');
   if (s.phase === 'scores') return jukebox('scores');
-  if (s.phase === 'end') { const f = s.finale?.step; return f === 'podium' ? (song[0] === 'victoire' ? 0 : jukebox('podium')) : f === 'shame' ? jukebox('honte') : jukebox('generique'); }
+  if (s.phase === 'end') { const f = s.finale?.step; return f === 'podium' ? (song[0] === 'victoire' ? 0 : jukebox('podium')) : f === 'shame' ? jukebox('sante') : jukebox('generique'); }
   if (s.phase === 'drinks') return jukebox(s.bar?.step === 'wheels' ? 'roue' : 'sante');
-  const type = s.round?.type === 'duel' ? (s.round.game === 'draw' ? 'cowboy' : s.round.game) : s.round?.type; if (Music.names.includes(type)) jukebox(type, type === 'kart' && s.phase !== 'play' ? { rate: 0.8 } : {});
+  const type = s.round?.type === 'split' ? 'dilemma' : s.round?.type === 'duel' ? (s.round.game === 'draw' ? 'cowboy' : s.round.game) : s.round?.type; if (Music.names.includes(type)) jukebox(type, type === 'kart' && s.phase !== 'play' ? { rate: 0.8 } : {});
 }
 
 // ---------- Minuit ----------

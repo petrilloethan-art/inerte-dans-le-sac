@@ -72,24 +72,24 @@ function build(map) {
   // Plaques pièges : elles ralentissent, souvent juste à côté d'une plaque turbo
   const at = list => list.map(([p, f, x]) => ({ s: inside(p, f), x })), pads = at(M.pads), ramps = at(M.ramps), slows = at(M.slows), barrels = at(M.barrels);
   const cows = M.cows.map(([p, f, period, phase]) => ({ s: inside(p, f), period, phase }));
-  // Slaloms dans les portions dégagées. Laisser libres la grille et les réceptions.
-  const occupied = [...boxes, ...pads, ...ramps, ...slows, ...barrels, ...cows];
-  for (let i = 0; i < 5; i++) {
-    let best = 26, start = 0;
-    for (let s = 85; s < L - 75; s += 3) {
-      const gap = Math.min(...occupied.map(o => Math.abs(o.s - s)));
-      if (gap > best) { best = gap; start = s; }
-    }
-    if (!start) break;
-    const sign = (map + i) % 2 ? 1 : -1;
-    const first = { s:start - 9, x:3.6 * sign }, second = { s:start + 10, x:-2.2 * sign };
-    if (ramps.some(r => Math.abs(first.s - r.s - 14) <= 13)) { occupied.push(first); continue; }
-    barrels.push(first);
-    (i % 2 ? barrels : slows).push(second);
-    occupied.push(first, second);
-  }
+  // ----- Placement automatique : au plus loin de ce qui est déjà sur la route, jamais à la réception d'un saut -----
+  const taken = [...boxes, ...pads, ...ramps, ...slows, ...barrels, ...cows].map(o => o.s), apart = (a, b) => { const d = Math.abs(mod(a, L) - mod(b, L)); return Math.min(d, L - d); };
+  const landing = s => ramps.some(r => apart(r.s + 15, s) < 16), room = (from, to, ok = () => true) => { let best = 0, at = 0; for (let s = from; s < to; s += 3) { if (landing(s) || !ok(s)) continue; const d = Math.min(...taken.map(o => apart(o, s))); if (d > best) { best = d; at = s; } } taken.push(at); return [at, best]; };
+  const hole = s => (s > tunnel[0] - 25 && s < tunnel[1] + 15) || (s > bridge[0] - 15 && s < bridge[1] + 15);
+  // Slaloms de tonneaux
+  for (let n = 0; n < 3; n++) { const [at, d] = room(90, L - 80); if (d < 22) break; const e = (map + n) % 2 ? 1 : -1; barrels.push({ s: at - 8, x: 3.6 * e }, { s: at + 8, x: -2.8 * e }); taken.push(at - 8, at + 8); }
+  // Plaques de boue ou de verglas : le volant ne répond presque plus
+  const slicks = []; for (let n = 0; n < 5; n++) { const [at, d] = room(100, L - 70, s => !hole(s)); if (d < 9) break; slicks.push({ s: at, x: [-3.4, 3.6, 0.4, -4.4, 4.2][n] }); }
+  // Chutes de pierres : une ombre grandit, la pierre tombe, reste un moment, puis s'effrite
+  const rocks = []; for (let n = 0; n < 4; n++) { const [at, d] = room(140, L - 90, s => !hole(s) && place(s) !== 'village'); if (d < 7) break; rocks.push({ s: at, period: 4.7 + n * 0.35, phase: n * 1.9 }); }
+  // Meules de raclette et boules de neige : elles dévalent les montées à contresens
+  const rolls = []; { const rise = s => (look(Y, s + 92) - look(Y, s)) / 92, list = []; for (let s = 110; s < L - 190; s += 8) if (rise(s) > 0.035 && !hole(s) && !hole(s + 92) && !ramps.some(r => r.s > s - 20 && r.s < s + 100)) list.push(s); list.sort((a, b) => rise(b) - rise(a)); for (const s of list) if (rolls.length < 2 && rolls.every(o => apart(o.s, s) > 230)) rolls.push({ s, len: 92, phase: rolls.length * 1.7 }); }
+  const dice = n => { const v = Math.sin(n * 127.1 + map * 11.7) * 43758.5453; return v - Math.floor(v); };
+  const ROLL = 7.2; // une meule met 6,1 s à descendre, deux se suivent
+  const rollAt = (o, t, n) => { const k = (t + o.phase + 40 + n * ROLL / 2) / ROLL, c = Math.floor(k), u = (k - c) * ROLL / 6.1; return u >= 1 ? null : { s: o.s + o.len * (1 - u), x: [-5.6, -1.8, 1.8, 5.6][Math.floor(dice(c * 2 + n + o.s) * 4)] + Math.sin(u * 8 + c) * 1.7, u }; };
+  const rockAt = (o, t) => { const k = (t + o.phase + 40) / o.period, c = Math.floor(k), u = (k - c) * o.period; return u > 3.3 ? null : { s: o.s + dice(c + o.s) * 6 - 3, x: [-6.6, -3.3, 0, 3.3, 6.6][Math.floor(dice(c * 3 + o.s) * 5)], fall: Math.min(1, u / 1.25), down: u >= 1.25, end: Math.max(0, (u - 3) / 0.3), id: c }; };
   const cowX = (c, t) => Math.sin(t * 2 * Math.PI / c.period + c.phase) * 8;
-  return { map, name: M.name, winter: !!M.winter, lake: M.lake, vines: M.vines, castle: M.castle, lift: M.lift, L, N, step, X, Y, Z, K, TX, TZ, k, y, pos, HALF, WALL, LAPS, places, place, span, inside, tunnel, bridge, boxes, pads, slows, ramps, barrels, cows, cowX, mod };
+  return { map, name: M.name, winter: !!M.winter, lake: M.lake, vines: M.vines, castle: M.castle, lift: M.lift, L, N, step, X, Y, Z, K, TX, TZ, k, y, pos, HALF, WALL, LAPS, places, place, span, inside, tunnel, bridge, boxes, pads, slows, ramps, barrels, cows, cowX, slicks, rocks, rockAt, rolls, rollAt, mod };
 }
 // Un seul circuit en service à la fois : circuit(1) passe tout le monde sur la deuxième map.
 const cache = [], C = {};

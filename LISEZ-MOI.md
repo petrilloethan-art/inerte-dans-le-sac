@@ -1,41 +1,3 @@
-# V18 · Nuit du Sud
-
-Sur la TV, clique une fois pour démarrer le son. Le bouton ♫ Nuit du Sud dans le salon bascule vers le mix Arcade de la V17. Le navigateur enregistre ton choix sur cet ordinateur. Le haut-parleur règle toujours le volume.
-
-Pour écouter séparément les 64 instrumentaux du nouveau mix, ouvre /musiques sur le serveur local ou sur Render. Le répertoire musical est embarqué et ne nécessite aucun service externe. Les cinq nouveaux thèmes sont Salon, Karts, Classement, Roue et Victoire. Les autres gardent leurs motifs avec un arrangement différent.
-
-La V18 reprend les icônes et les couleurs de la bêta. Le salon conserve les animations. La TV ajuste les textes longs à l’espace disponible. Huit mini-jeux ont été rééquilibrés, de la Fusée au Basket. Les objectifs secrets ont été retirés. Le tournoi et le jeu libre restent disponibles.
-
-# Réveillon 2026 → 2027 · V17
-
-## En deux minutes
-
-1. Décompresse le dossier entier dans un emplacement durable. Installe Node.js 20 ou plus récent sur le PC. Lance « Lancer le jeu.bat » une première fois avec Internet pour préparer les dépendances. Si elles sont déjà dans le dossier parent, elles sont réutilisées.
-2. Branche l’ordinateur à la TV, ouvre le salon en plein écran avec F11 et clique une fois pour activer le son. Garde cet onglet ouvert. Chacun scanne le QR et choisit son personnage. Le premier arrivé est le meneur.
-3. Ouvre **Tournoi → La grande tournée**. Vérifie les choix, choisis CUCU dans les questions pimentées si le groupe le souhaite, puis lance. Les réglages restent modifiables après le choix du format. Pour laisser du temps aux histoires, désactive l’avance automatique.
-4. Après le podium, reviens au salon et choisis **La prolongation** pour un nouveau tournoi court. Le classement général suit les parties du salon. Le score de manche repart à zéro.
-5. Dans **Jeu libre**, sélectionne directement un jeu ou un circuit. Avec plusieurs téléphones, tu peux aussi choisir une catégorie ou un niveau caliente pour une courte série. Pour les jeux à 4, les autres parient. Les arènes conviennent à tout le groupe.
-
-## À quoi s’attendre
-
-La grande tournée mélange 16 épreuves physiques ou d’adresse (duels compris) et 20 cartes. Les 36 manches visent environ une heure, pauses et discussions comprises. Il n’y a pas de coupure au bout de 60 minutes. La prolongation dure 12 manches. Les deux raccourcis réinitialisent la sélection de jeux et de catégories, activent l’avance automatique et règlent le plafond sur Chaud. Les questions maison restent prioritaires.
-
-En trois actes, les cartes pimentées commencent à Coquin, passent à Chaud si autorisé et atteignent le niveau sélectionné dans le dernier tiers des questions. Le paquet CUCU et ses gages sont conservés. Les catégories classiques et les cartes maison restent indépendantes. « Combien d’entre nous ? » affiche un total, « Je n’ai jamais » affiche les noms. Le 31 décembre, la TV ouvre le compte à rebours à 23 h 59 selon l’heure de l’ordinateur.
-
-## Réseau local et Render
-
-Pour jouer en local, connecte le PC et les téléphones au même réseau. Fais un essai avec deux téléphones sur le partage de connexion avant la soirée. Si le QR échoue, utilise l’adresse /jouer de la carte Wi-Fi affichée dans la fenêtre du serveur puis saisis le code TV. Certains points d’accès isolent leurs clients. Dans ce cas, utilise un routeur Wi-Fi ou la version web. Évite de changer de réseau en cours de partie.
-
-Pour publier la V17, mets le contenu du dossier à la racine du dépôt GitHub relié à Render. Vérifie que server.js, render.yaml et package-lock.json sont au même niveau. Ne publie pas node_modules. Le projet conserve npm ci et npm start. Vérifie /health puis ouvre /tv et cherche La grande tournée. Le site web et la partie locale sont deux salons distincts, sans transfert de score. Évite un redéploiement en cours de partie.
-
-## Essai conseillé
-
-Depuis la racine du projet avec les dépendances installées, lance `npm test` puis `node test/kart.js 2`. Pour vérifier la fluidité réelle, lance chaque circuit avec quatre téléphones et teste les changements rapides de direction. La définition 3D s’ajuste automatiquement. Une flèche signale une direction d’évitement pour certains obstacles proches. Les tonneaux se traversent sous turbo.
-
-Les instructions historiques suivent. Dans la V17, « Un seul jeu » correspond à « Jeu libre » et « Préparer la partie » à « Tournoi ».
-
----
-
 # #inertedanslesac
 
 La TV affiche le jeu, chacun joue sur son téléphone. Prévu pour une dizaine de personnes, jusqu'à 20.
@@ -44,8 +6,14 @@ La TV affiche le jeu, chacun joue sur son téléphone. Prévu pour une dizaine d
 1. Double-clique sur « Lancer le jeu.bat ». Il faut Node.js (https://nodejs.org).
 2. La page de la TV s'ouvre. Passe-la en plein écran avec F11.
 3. Les téléphones doivent être sur le même Wi-Fi. Ils scannent le QR code.
-4. Si Windows demande l'accès au réseau, accepte pour les réseaux privés.
+4. Si Windows demande l'accès au réseau, accepte pour les réseaux privés et publics.
 5. Le premier arrivé est le meneur : il choisit les jeux depuis son téléphone. Pour changer, touche un personnage sur la TV.
+
+## Avec un partage de connexion
+Sans Wi-Fi, deux solutions. Les téléphones n'ont pas besoin d'Internet pour jouer.
+- Partage depuis le PC : Paramètres Windows, « Réseau et Internet », « Point d'accès sans fil mobile », puis tout le monde rejoint ce Wi-Fi.
+- Partage depuis un téléphone : le PC et les autres téléphones rejoignent ce Wi-Fi.
+Le QR code prend tout seul la bonne adresse, même si tu allumes le partage après avoir lancé le jeu. Fais un essai avec deux téléphones avant la soirée.
 
 ## Le salon
 En attendant le départ, chaque téléphone a dix boutons : danses, coups de pied, coups de légume… Le voisin prend le coup.
@@ -54,15 +22,17 @@ En attendant le départ, chaque téléphone a dix boutons : danses, coups de pie
 - Choix à deux camps : la minorité boit une gorgée. Je n’ai jamais : ceux qui l’ont fait boivent. Vote : le plus voté boit.
 - Autres épreuves : deux roues. Le perdant découvre ce qu’il boit, le gagnant ce qu’il gagne ou offre.
 - Après beaucoup de gorgées, le jeu sert de l’eau.
-- À la fin, le dernier de la partie reçoit un gage.
+- À la fin, remise des prix en 3D au pied du Cervin. Le dernier finit inerte dans le sac et reçoit un gage.
 
 ## Musique
-Chaque jeu a son propre morceau d'arcade, le salon aussi : 64 en tout, refrain, couplet et pont. Pour tous les écouter, ouvre l'adresse du jeu suivie de « /musiques ».
+Chaque jeu a son propre morceau, le salon aussi : 58 en tout, sans paroles. Dans le salon, le bouton « ♫ Sud » passe de l'ambiance rap marseillais à la version arcade. Pour tous les écouter, ouvre l'adresse du jeu suivie de « /musiques ».
 Clique une fois sur l’écran de la TV : les navigateurs bloquent le son avant le premier clic. Le bouton haut-parleur règle le volume (fort, doux, coupé).
 
 ## Tournoi ou jeu libre
-- Tournoi : plusieurs épreuves à la suite, les maps sont tirées au hasard.
-- Jeu libre : un seul jeu, et tu choisis la map (ou « Au hasard »).
+- Tournoi : plusieurs épreuves à la suite, les maps sont tirées au hasard. « La grande tournée » (36 épreuves, environ 1 heure) et « La prolongation » (12 épreuves) règlent tout d'un coup ; tu peux ensuite changer ce que tu veux, par exemple mettre CUCU.
+- L'étoile sur un jeu : il passe à coup sûr dans le tournoi.
+- Questions pimentées « Ça monte » : coquin au début, le niveau choisi à la fin.
+- Jeu libre : un seul jeu, et tu choisis la map (ou « Au hasard »). À plusieurs, tu peux aussi lancer une série de questions ou un niveau pimenté.
 - 📺 : ça se joue sur la TV, ton téléphone est la manette. 📱 : ça se joue sur ton téléphone. 🗣️ : ça se joue en vrai, devant tout le monde.
 
 Touche « Jeu libre » sur la TV ou sur le téléphone du meneur, puis choisis le jeu.
@@ -70,6 +40,9 @@ Touche « Jeu libre » sur la TV ou sur le téléphone du meneur, puis choisis l
 - À plusieurs : vous jouez entre vous, sans robots.
 - Soirée complète tout seul : « Tournoi », puis choisis le nombre de robots. Le mode à boire marche aussi avec eux.
 - Sans téléphone : « Jouer sur cet ordinateur », sous le QR code. Aux karts : flèches gauche et droite, espace pour lancer l'objet.
+
+## Tu préfères ? 50/50
+Le jeu donne un début de question, chacun écrit deux choix, puis tout le monde vote sur chaque proposition. Plus le vote est serré, plus l'auteur gagne. À nombre impair, une voix d'écart compte comme une égalité. Trois joueurs minimum.
 
 ## Le jass
 Dans « Jeu libre », choisis la durée (une donne, 500, 1000 ou 1500 points), puis « Jass ». On part de 1500 et on enlève ses points : la première équipe à zéro gagne. Dans un tournoi, coche-le : il dure une donne.
@@ -88,6 +61,7 @@ La course s'affiche uniquement sur la TV, en 1, 2, 3 ou 4 vues. Deux circuits : 
 - Plus de 4 joueurs : 4 courent, les autres parient, puis on tourne.
 - Tenir un virage fait déraper : on va plus vite, on gagne jusqu'à 400 points, et un turbo part quand on relâche. Toucher le mur fait perdre les points en cours.
 - Objets : abricotine (turbo), williamine (triple turbo), génépi (invincible), fil de raclette (rattrape le joueur de devant), verre de fendant (se lance), bouchon de champagne (poursuit), banane, flaque de bière et menthe à l'eau (ralentissent). Au sol : plaques orange pour accélérer, plaques violettes à éviter.
+- Pièges : tonneaux, vaches, meules de raclette ou boules de neige qui dévalent la pente, pierres qui tombent (une ombre rouge prévient), plaques de boue ou de verglas où le volant ne répond presque plus.
 - La TV calcule la 3D : branche-la sur un ordinateur, pas sur le navigateur intégré d'une télé.
 - Si un téléphone se coupe, un robot conduit jusqu'à son retour.
 

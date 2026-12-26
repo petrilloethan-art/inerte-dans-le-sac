@@ -10,16 +10,14 @@ const RULES = {
   estimate: ['Estimation', 'Le plus proche gagne.'],
   vote: ['Vote', 'Vote pour quelqu’un. Le plus voté boit.'],
   never: ['Je n’ai jamais', 'Si tu l’as déjà fait, tu bois. Sinon, savoure.'],
+  split: ['Tu préfères ? 50/50', 'Écris la fin de la question avec deux choix. Tout le monde vote : plus c’est serré, plus tu gagnes. À nombre impair, une voix d’écart compte comme une égalité.'],
   dilemma: ['Choisis ton camp', 'La majorité est tranquille, la minorité boit.'],
   kart: ['Karts 3D', 'Tout se passe sur la TV. Ton téléphone est la manette : gauche, droite, et le bouton objet. Tiens les virages pour déraper : tu vas plus vite, tu gagnes des points, et un turbo part quand tu relâches.'],
   dino: ['Dino', 'Touche l’écran pour sauter. Reste appuyé pour sauter plus haut.'],
   fruit: ['Fruits tranchés', 'Glisse ton doigt sur les fruits. Trois bombes et c’est fini.'],
   rocket: ['Fusée', 'Touche l’écran pour monter et passe entre les obstacles.'],
   stack: ['La tour', 'Touche l’écran pour poser chaque bloc bien au-dessus du précédent.'],
-  simon: ['Mémoire', 'Mémorise les couleurs. Quand la série s’arrête, rejoue-la dans le même ordre.'],
   mole: ['Tape-taupe', 'Tape les taupes. Surtout pas les chats !'],
-  stroop: ['Couleurs piégées', 'Choisis la couleur du texte, pas le mot écrit.'],
-  calc: ['Calcul éclair', 'Enchaîne le plus de calculs justes possible.'],
   count: ['Combien d’entre nous ?', 'Réponds en secret, puis devine le total. Personne ne saura qui a dit quoi.'],
   bluff: ['Bluff', 'Invente une fausse réponse crédible, puis trouve la vraie parmi les mensonges.'],
   author: ['Qui l’a écrit ?', 'Chacun répond anonymement. À toi de démasquer les auteurs.'],
@@ -36,8 +34,6 @@ const RULES = {
   catch: ['Attrape-bières', 'Attrape les bières et les cocktails. L’eau te fait perdre des points.'],
   drunk: ['Marche droit', 'Il penche à gauche ? Touche à droite. Et inversement.'],
   jump: ['Saute-nuages', 'Glisse pour te diriger et grimpe le plus haut possible.'],
-  pairs: ['Paires', 'Retourne deux cartes, retrouve les jumelles.'],
-  bouncer: ['Le videur', 'Lis la règle. Glisse à droite pour faire entrer, à gauche pour virer.'],
   hoops: ['Basket', 'Glisse vers le haut pour viser. Relâche pour tirer.'],
   sumo: ['Sumo', 'Charge les autres hors du ring, qui rétrécit. Plus on prend de coups, plus on vole loin !', 'Charger'],
   light: ['Feu rouge, feu vert', 'Vert : avance. Orange : lâche le joystick pour freiner. Rouge : si tu bouges encore, tu perds une vie. Le bouton sprinte, mais on freine plus tard.', 'Sprint'],
@@ -60,7 +56,7 @@ const RULES = {
 };
 
 // Unité affichée pour les jeux à score : [singulier, pluriel]
-const UNITS = { snake: ['point', 'points'], brick: ['brique', 'briques'], catch: ['point', 'points'], drunk: ['seconde', 'secondes'], jump: ['étage', 'étages'], pairs: ['paire', 'paires'], bouncer: ['bon choix', 'bons choix'], hoops: ['point', 'points'], dino: ['m', 'm'], fruit: ['point', 'points'], rocket: ['porte', 'portes'], stack: ['étage', 'étages'], simon: ['couleur', 'couleurs'], mole: ['taupe', 'taupes'], stroop: ['bonne réponse', 'bonnes réponses'], calc: ['calcul', 'calculs'] };
+const UNITS = { snake: ['point', 'points'], brick: ['brique', 'briques'], catch: ['point', 'points'], drunk: ['seconde', 'secondes'], jump: ['étage', 'étages'], hoops: ['point', 'points'], dino: ['m', 'm'], fruit: ['point', 'points'], rocket: ['porte', 'portes'], stack: ['étage', 'étages'], mole: ['taupe', 'taupes'] };
 const scoreText = (type, n) => `${nf(n)} ${UNITS[type][n > 1 ? 1 : 0]}`;
 
 const DUEL = {
@@ -69,7 +65,6 @@ const DUEL = {
   draw: ['Duel de cow-boys', 'Dégainez au signal. Trop tôt, et c’est perdu.'],
   penalty: ['Tirs au but', 'Chacun tire et garde à tour de rôle.'],
   pong: ['Pong', 'Premier à trois points.'],
-  four: ['Puissance 4', 'Aligne quatre jetons avant l’autre. Sept secondes par coup.'],
 };
 const FX = { abricotine: ['🍑', 'Abricotine : turbo !'], williamine: ['🍐', 'Williamine : tu es costaud !'], pompette: ['🥂', 'Pompette : ça tangue !'] };
 const ITEMS = { boost: ['🍑', 'Abricotine'], triple: ['🍐', 'Williamine'], star: ['🌿', 'Génépi'], magnet: ['🧀', 'Fil de raclette'], bomb: ['🥂', 'Verre de fendant'], missile: ['🍾', 'Bouchon'], banana: ['🍌', 'Banane'], beer: ['🍺', 'Flaque de bière'], snail: ['🥤', 'Menthe à l’eau'] };
@@ -157,11 +152,16 @@ function playEmote(el, id, side = 1, [x, y] = [0, 0]) {
 // ---------- Où ça se joue, et sur quelle map ----------
 const ARENA_ORDER = ['kart', 'sumo', 'light', 'tron', 'heli', 'hill', 'zombie', 'derby', 'fall', 'ice', 'lava', 'foot', 'snakes', 'archer']; // ordre des images dans maps.webp
 const PLACES = { tv: ['📺', 'Joue sur la TV'], tel: ['📱', 'Joue sur ton téléphone'], reel: ['🗣️', 'Joue en vrai, devant tout le monde'] };
-const placeOf = r => (ARENA_ORDER.includes(r.type) || ['pong', 'four'].includes(r.game) ? 'tv' : ['dare', 'seven', 'curse', 'mime', 'spy'].includes(r.type) ? 'reel' : 'tel');
+const placeOf = r => (ARENA_ORDER.includes(r.type) || r.game === 'pong' ? 'tv' : ['dare', 'seven', 'curse', 'mime', 'spy'].includes(r.type) ? 'reel' : 'tel');
 const placeTag = r => { const p = placeOf(r); return `<p class="where sur-${p}"><i>${PLACES[p][0]}</i>${PLACES[p][1]}</p>`; };
 const mapPic = (game, map) => `<span class="mappic" style="background-position:${map * 100}% ${ARENA_ORDER.indexOf(game) / (ARENA_ORDER.length - 1) * 100}%"></span>`;
 const mapName = (catalog, r) => catalog?.minis.find(m => m.id === r.type)?.maps?.[r.map || 0]?.[0] || '';
 const spotTag = id => { const p = placeOf({ type: id, game: id }); return `<em class="on-${p}">${PLACES[p][0]} ${{ tv: 'TV', tel: 'Téléphone', reel: 'En vrai' }[p]}</em>`; };
+
+// L'image de chaque jeu dans les menus : la première map pour ceux de la TV, jeux.webp pour les autres (3 colonnes)
+const PICS = ['dino', 'fruit', 'rocket', 'stack', 'mole', 'snake', 'brick', 'catch', 'drunk', 'jump', 'hoops', 'reflex', 'tap', 'bomb', 'chrono', 'rps', 'tug', 'draw', 'penalty', 'pong', 'jass'];
+const gamePic = id => { const i = PICS.indexOf(id); return ARENA_ORDER.includes(id) ? mapPic(id, 0) : i < 0 ? '' : `<span class="mappic jeu" style="background-position:${i % 3 * 50}% ${Math.floor(i / 3) / 6 * 100}%"></span>`; };
+const gameCard = (g, extra = '') => `<span class="vue">${gamePic(g.id)}${spotTag(g.id)}${extra}</span><i>${g.icon}</i><b>${esc(g.name)}</b><small>${esc(g.desc)}</small>`;
 
 // Les cinq dernières secondes avant le départ, en grand
 function countIn(ms, each) {
@@ -179,16 +179,16 @@ function mountQuick(el, o) {
     el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.map) { const g = chosen.id; delete el.dataset.pick; delete el.dataset.at; return play(g, +b.dataset.map); } if (b.dataset.act) { delete el.dataset.pick; mountQuick(el, o); delete el.dataset.at; } };
     return;
   }
-  const grid = list => `<div class="cards">${list.map(g => `<button type="button" class="card go" data-g="${g.id}"><i>${g.icon}</i><b>${esc(g.name)}</b><small>${esc(g.desc)}</small>${spotTag(g.id)}</button>`).join('')}</div>`;
+  const grid = list => `<div class="cards">${list.map(g => (gamePic(g.id) ? `<button type="button" class="card go pic" data-g="${g.id}">${gameCard(g)}</button>` : `<button type="button" class="card go" data-g="${g.id}"><i>${g.icon}</i><b>${esc(g.name)}</b><small>${esc(g.desc)}</small></button>`)).join('')}</div>`;
   const robots = `<section><h3>Combien de robots ?</h3><div class="step-in"><button type="button" data-n="-1" aria-label="Moins" ${q.bots <= 1 ? 'disabled' : ''}>−</button><output>${q.bots}</output><button type="button" data-n="1" aria-label="Plus" ${q.bots >= 9 ? 'disabled' : ''}>+</button></div></section>
     <section><h3>Leur niveau</h3><div class="seg">${['Facile', 'Moyen', 'Fort'].map((n, i) => `<button type="button" data-l="${i}" aria-pressed="${q.level === i}"><b>${n}</b></button>`).join('')}</div></section>`;
   el.innerHTML = `<div class="setup-head"><h2>Jeu libre</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">${o.humans ? alone ? `<div class="solo">${robots}</div>` : `<p class="hint">Vous êtes ${o.humans} : vous jouez entre vous, sans robots.</p>` : '<p class="hint">Rejoins d’abord la partie avec ton téléphone.</p>'}
-      ${o.humans > 1 ? `<section><h3>À vous de créer</h3>${grid(o.catalog.cats.filter(c => c.make).map(c => ({ ...c, desc: { dessin: 'Dessine sur ton téléphone', punch: 'À partir de 3 joueurs', mime: 'Fais deviner sans parler' }[c.id] })))}</section>` : ''}
+      ${o.humans > 1 ? `<section><h3>À vous de créer</h3>${grid(o.catalog.cats.filter(c => c.make).map(c => ({ ...c, id: c.id === 'split' ? 'cat/split' : c.id, desc: { split: 'Vise le vote le plus serré, à partir de 3', dessin: 'Dessine sur ton téléphone', punch: 'À partir de 3 joueurs', mime: 'Fais deviner sans parler' }[c.id] })))}</section>` : ''}
       <section class="cartes"><h3>Jeu de cartes</h3><div class="seg">${[[0, 'Une donne', '3 minutes'], [500, '500 points', '15 minutes'], [1000, '1000 points', '30 minutes'], [1500, '1500 points', '45 minutes']].map(([v, n, d]) => `<button type="button" data-goal="${v}" aria-pressed="${q.depart === v}"><b>${n}</b><small>${d}</small></button>`).join('')}</div><div class="seg">${[[1, 'Avec annonces'], [0, 'Sans annonces']].map(([v, n]) => `<button type="button" data-weis="${v}" aria-pressed="${+q.weis === v}"><b>${n}</b></button>`).join('')}</div>${grid(o.catalog.minis.filter(m => m.cards))}${o.humans > 0 && o.humans < 4 ? `<p class="hint">${o.humans === 3 ? 'Un robot prend la chaise vide.' : 'Des robots prennent les chaises vides.'}</p>` : ''}</section>
-      <section><h3>Tous ensemble sur la TV</h3>${grid(o.catalog.minis.filter(m => m.arena))}</section>
-      <section><h3>Autres jeux</h3>${grid(o.catalog.minis.filter(m => !m.arena && !m.cards))}</section>
-      ${!alone ? `<section><h3>Questions à la carte · 3 à 5 manches</h3>${grid(o.catalog.cats.filter(c => !c.make).map(c => ({ ...c, id: 'cat/' + c.id, desc: c.count + ' cartes' })))}</section>
+      <section><h3>Tous ensemble sur la TV</h3>${grid(o.catalog.minis.filter(m => m.maps))}</section>
+      <section><h3>Chacun sur son téléphone</h3>${grid(o.catalog.minis.filter(m => !m.maps && !m.cards))}</section>
+      ${!alone ? `<section><h3>Questions à la carte · une série</h3>${grid(o.catalog.cats.filter(c => !c.make).map(c => ({ ...c, id: 'cat/' + c.id, desc: c.count + ' cartes' })))}</section>
       <section><h3>Caliente · niveau fixe</h3>${grid(SPICY.slice(1).map(([name,desc],i) => ({id:'hot'+(i+1),name,desc,icon:['🌶️','🔥','😈','🍑'][i]})))}</section>` : ''}
       <section><h3>Duels</h3>${alone ? '<p class="hint">Tu affrontes un robot. Les autres parient.</p>' : ''}${grid(o.catalog.duels)}</section></div>`;
   el.querySelector('.setup-body').scrollTop = scroll;
@@ -197,7 +197,7 @@ function mountQuick(el, o) {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.act) return o.onClose();
-    if (/^hot[1-4]$/.test(d.g) && !confirm('Questions intimes entre adultes d’accord. On lance ce niveau ?')) return;
+    if (/^hot[1-4]$/.test(d.g) && !adults()) return;
     if (d.g) { if (!o.catalog.minis.find(m => m.id === d.g)?.maps) return play(d.g); el.dataset.pick = d.g; el.dataset.at = el.querySelector('.setup-body').scrollTop; return mountQuick(el, o); }
     if (d.n) q.bots = Math.min(9, Math.max(1, q.bots + +d.n)); else if (d.l) q.level = +d.l; else if (d.goal) q.depart = +d.goal; else if (d.weis) q.weis = d.weis === '1'; else return;
     store.set('quick', q); mountQuick(el, o);
@@ -205,23 +205,24 @@ function mountQuick(el, o) {
 }
 
 // ---------- Menu du meneur (identique sur la TV et sur son téléphone) ----------
+// Demandé une seule fois par appareil
+const adults = () => !!store.get('majeurs') || (confirm('Questions sur le sexe et les relations : tous les joueurs sont-ils majeurs et d’accord ?') && (store.set('majeurs', true), true));
 const SPICY = [['Aucun', 'Sans paquet caliente'], ['Coquin', 'Flirt et relations'], ['Chaud', 'Vie intime'], ['Très cru', 'Sans filtre'], ['CUCU', 'La sélection du patron']];
 function mountSetup(el, o) {
   const s = o.settings, on = (list, id) => list.includes(id), scroll = el.querySelector('.setup-body')?.scrollTop || 0;
+  const fav = s.favorites || [], star = id => `<u class="star ${fav.includes(id) ? 'on' : ''}" data-star="${id}" title="Passe à coup sûr">★</u>`;
   const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(([v, n, d]) => `<button type="button" data-v='${JSON.stringify(v)}' aria-pressed="${s[key] === v}"><b>${n}</b>${d ? `<small>${d}</small>` : ''}</button>`).join('')}</div>`;
-  const grid = (key, items) => `<div class="cards" data-list="${key}">${items.map(i => `<button type="button" class="card" data-id="${i.id}" aria-pressed="${on(s[key], i.id)}"><i>${i.icon}</i><b>${esc(i.name)}</b><small>${i.desc ? esc(i.desc) : `${i.count} questions`}</small>${key === 'cats' ? '' : spotTag(i.id)}</button>`).join('')}</div>`;
+  const grid = (key, items) => `<div class="cards" data-list="${key}">${items.map(i => `<button type="button" class="card ${key === 'cats' ? '' : 'pic'}" data-id="${i.id}" aria-pressed="${on(s[key], i.id)}">${key === 'cats' ? `<i>${i.icon}</i><b>${esc(i.name)}</b><small>${i.count} questions</small>` : gameCard(i, on(s[key], i.id) ? star(i.id) : '')}</button>`).join('')}</div>`;
   const head = (t, key, items) => `<header><h3>${t}</h3><button type="button" class="link" data-all="${key}" data-ids="${items.map(i => i.id).join()}">${items.every(i => on(s[key], i.id)) ? 'Tout retirer' : 'Tout choisir'}</button></header>`;
   el.innerHTML = `<div class="setup-head"><h2>Tournoi</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">
-      <section class="formats"><h3>Réveillon · 5 à 7 joueurs</h3><div class="seg">
-        <button type="button" data-night="36"><b>La grande tournée</b><small>36 manches · ≈ 1 h</small></button>
-        <button type="button" data-night="12"><b>La prolongation</b><small>12 manches · ≈ 20 min</small></button>
-      </div><p class="hint">Jeux, duels et dossiers. Le niveau monte jusqu’à Chaud. Choisis CUCU ci-dessous pour le dernier acte.</p></section>
+      <section><h3>Tout prêt pour le réveillon</h3><div class="seg">${[[36, 'La grande tournée', '36 épreuves, environ 1 heure'], [12, 'La prolongation', '12 épreuves, environ 20 minutes']].map(([n, t, d]) => `<button type="button" data-night="${n}" aria-pressed="${s.count === n && !!s.progressive && s.auto}"><b>${t}</b><small>${d}</small></button>`).join('')}</div></section>
       <section><h3>Au programme</h3>${seg('mix', [['mix', 'Mélange', 'Jeux et questions'], ['minis', 'Jeux', 'Mini-jeux et duels'], ['questions', 'Questions', 'Uniquement']])}</section>
+      ${s.mix !== 'questions' ? '<p class="hint">★ Touche l’étoile d’un jeu pour qu’il passe à coup sûr.</p>' : ''}
       ${o.humans === 1 ? `<section class="two"><div><h3>Robots</h3><div class="step-in"><button type="button" data-bots="-1" aria-label="Moins de robots" ${s.bots <= 0 ? 'disabled' : ''}>−</button><output>${s.bots}</output><button type="button" data-bots="1" aria-label="Plus de robots" ${s.bots >= 9 ? 'disabled' : ''}>+</button></div></div><div><h3>Leur niveau</h3>${seg('level', [[0, 'Facile'], [1, 'Moyen'], [2, 'Fort']])}</div></section>` : ''}
-      ${s.mix === 'questions' ? '' : `<section>${head('Jeu de cartes', 'minis', o.catalog.minis.filter(m => m.cards))}${grid('minis', o.catalog.minis.filter(m => m.cards))}</section><section>${head('Tous ensemble sur la TV, map au hasard', 'minis', o.catalog.minis.filter(m => m.arena))}${grid('minis', o.catalog.minis.filter(m => m.arena))}</section><section>${head('Mini-jeux', 'minis', o.catalog.minis.filter(m => !m.arena && !m.cards))}${grid('minis', o.catalog.minis.filter(m => !m.arena && !m.cards))}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
+      ${s.mix === 'questions' ? '' : `<section>${head('Jeu de cartes', 'minis', o.catalog.minis.filter(m => m.cards))}${grid('minis', o.catalog.minis.filter(m => m.cards))}</section><section>${head('Tous ensemble sur la TV, map au hasard', 'minis', o.catalog.minis.filter(m => m.maps))}${grid('minis', o.catalog.minis.filter(m => m.maps))}</section><section>${head('Chacun sur son téléphone', 'minis', o.catalog.minis.filter(m => !m.maps && !m.cards))}${grid('minis', o.catalog.minis.filter(m => !m.maps && !m.cards))}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
       ${s.mix === 'minis' ? '' : `${s.mix === 'mix' && !s.cats.length && !s.spicy && !o.custom ? '<p class="hint">Aucune question choisie : il n’y aura que des jeux.</p>' : ''}<section>${head('À vous de créer', 'cats', o.catalog.cats.filter(c => c.make))}${grid('cats', o.catalog.cats.filter(c => c.make))}</section><section>${head('Questions', 'cats', o.catalog.cats.filter(c => !c.make))}${grid('cats', o.catalog.cats.filter(c => !c.make))}${o.onEdit ? `<button type="button" class="ghost" data-act="edit">✏️ Mes questions (${o.custom})</button>` : ''}</section>
-      <section><h3>Questions pimentées</h3>${seg('progressive', [[false,'Mélangé','Dès le début'],[true,'En trois actes','Plafond au dernier tiers']])}${seg('spicy', SPICY.map(([n, d], i) => [i, (i === 4 ? '🍑 ' : i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
+      <section><h3>Questions pimentées</h3>${seg('progressive', [[false, 'D’un coup', 'Le niveau choisi dès le début'], [true, 'Ça monte', 'Le plus cru à la fin']])}${seg('spicy', SPICY.map(([n, d], i) => [i, (i === 4 ? '🍑 ' : i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
       <section><h3>Mode à boire</h3>${seg('drink', [[true, '🍺 Avec', 'La minorité boit, la roue fait le reste'], [false, 'Sans', 'Juste des points']])}</section>
       <section class="two"><div><h3>Nombre d’épreuves</h3><div class="step-in"><button type="button" data-step="-3" aria-label="Moins">−</button><output>${s.count}</output><button type="button" data-step="3" aria-label="Plus">+</button></div></div>
         <div><h3>Rythme</h3>${seg('auto', [[false, 'Manuel', 'Le meneur avance'], [true, 'Auto', 'Tout s’enchaîne']])}</div></section>
@@ -231,17 +232,17 @@ function mountSetup(el, o) {
   el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     const list = b.closest('[data-list]')?.dataset.list, key = b.closest('[data-key]')?.dataset.key;
+    const pin = e.target.closest('[data-star]')?.dataset.star; if (pin) return o.onChange({ favorites: fav.includes(pin) ? fav.filter(x => x !== pin) : [...fav, pin] });
     if (b.dataset.night) {
-      if (!confirm('Activer les questions intimes entre adultes d’accord ?')) return;
-      return o.onChange({count:Number(b.dataset.night), mix:'mix', auto:true, progressive:true, spicy:2,
-        cats:['nouvelan','imposteur','combien','auteur','punch','bluff','dessin','mime','sept'],
+      if (!adults()) return;
+      return o.onChange({count:Number(b.dataset.night), mix:'mix', auto:true, progressive:true, spicy:Math.max(2, s.spicy),
+        cats:['split','nouvelan','imposteur','combien','auteur','punch','bluff','dessin','mime','sept'],
         minis:o.catalog.minis.filter(m=>!m.cards).map(m=>m.id), duels:o.catalog.duels.map(d=>d.id)});
     }
     if (list) o.onChange({ [list]: on(s[list], b.dataset.id) ? s[list].filter(x => x !== b.dataset.id) : [...s[list], b.dataset.id] });
     else if (key) {
       const v = JSON.parse(b.dataset.v);
-      if (key === 'spicy' && v && (!s.spicy || v === 4) && !confirm('Questions sur le sexe et les relations : tous les joueurs sont-ils majeurs et d’accord ?')) return;
-      if (key === 'drink' && v && !confirm('Mode à boire réservé aux adultes. On active ?')) return;
+      if (key === 'spicy' && v && !adults()) return;
       o.onChange({ [key]: v });
     } else if (b.dataset.all) { const k = b.dataset.all, ids = b.dataset.ids.split(','), rest = s[k].filter(x => !ids.includes(x)); o.onChange({ [k]: ids.every(x => s[k].includes(x)) ? rest : [...rest, ...ids] }); }
     else if (b.dataset.bots) o.onChange({ bots: Math.min(9, Math.max(0, s.bots + Number(b.dataset.bots))) });

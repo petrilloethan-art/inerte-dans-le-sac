@@ -17,6 +17,19 @@ export function merge(parts) {
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return out;
 }
+// Règle la finesse de l'image : on la baisse seulement si cela rend vraiment l'affichage plus fluide.
+// Une TV branchée en 30 images par seconde n'y gagne rien : dans ce cas on revient en arrière et on n'y touche plus.
+export function tuner(levels) {
+  let q = 0, n = 0, sum = 0, was = 0, from = 0, calm = 0, done = false, top = 0, skip = 40;
+  return { get q() { return q; }, tick(real) {
+    if (real > 0.25 || document.hidden || skip-- > 0) return q;
+    sum += real; if (++n < 45) return q; const avg = sum / n; n = sum = 0;
+    if (was) { if (avg > was * 0.9) { q = from; done = true; } was = 0; calm = 0; skip = 10; return q; }
+    if (!done && avg > 0.0215 && q < levels - 1) { if (calm < 0) { top = ++q; calm = 0; skip = 10; return q; } was = avg; from = q; q = Math.min(levels - 1, q + 2); skip = 10; }
+    else if (avg < 0.018 && q > top && ++calm > 14) { q--; calm = -3; skip = 10; } // on retente plus fin ; si ça rame, on n’y revient plus
+    return q;
+  } };
+}
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), ball = (r = 1) => new THREE.SphereGeometry(r, 16, 12), tube = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n), ring = (r, t, arc) => new THREE.TorusGeometry(r, t, 8, 20, arc);
 const pill = (r, h) => new THREE.CapsuleGeometry(r, h, 4, 12);
 // Carrosserie arrondie, dessinée vue de dessus puis épaissie.
@@ -81,19 +94,20 @@ const star = () => flat(s => { for (let i = 0; i < 10; i++) { const a = i / 10 *
 export function headParts(look) {
   const { HAIRC } = window.Looks, pick = (l, v) => l[(v | 0) % l.length], skin = pick(SKINS, look?.skin), hair = pick(HAIRC, look?.hairC), hc = pick(COLORS, look?.hatC), gc = pick(COLORS, look?.glassesC), D = '#241a22', W = '#fbf7ee';
   const both = f => [f(1), f(-1)], P = [[ball(1), skin], ...both(s => [ball(0.2), skin, s * 1, -0.05, 0])];
-  const hat = (look?.hat | 0) % 9, cap = [dome(1.06, 0.46), hair, 0, 0.02, -0.03, -0.42];
+  const hat = (look?.hat | 0) % 10, cap = [dome(1.06, 0.46), hair, 0, 0.02, -0.03, -0.42];
   P.push(...[
     [], [cap], [cap, [ball(1), hair, 0, -0.35, -0.42, 0, 0, 0, 1.1, 1.25, 0.72]],
     spin(9, t => [ball(0.4), hair, Math.cos(t) * 0.82, 0.45 + (Math.round(t * 3) % 2) * 0.12, Math.sin(t) * 0.75 - 0.15]).concat(spin(5, t => [ball(0.42), hair, Math.cos(t) * 0.42, 0.88, Math.sin(t) * 0.42 - 0.1]), [[ball(0.55), hair, 0, 0, -0.75], [ball(0.42), hair, 0.6, -0.1, -0.6], [ball(0.42), hair, -0.6, -0.1, -0.6]]),
     [-0.75, -0.4, 0, 0.4, 0.72].map(z => [new THREE.ConeGeometry(0.24, 0.85, 8), hair, 0, 1.18 - z * z * 0.55, z, z * 0.8]),
     [cap, [ball(0.36), hair, 0, 1.12, -0.45]], [cap, [ball(1), hair, 0, -0.08, -0.28, 0, 0, 0, 1.18, 0.95, 0.9]],
   ][(look?.hair | 0) % 7]);
-  const face = (look?.face | 0) % 5, gl = (look?.glasses | 0) % 6, eye = s => [ball(0.13), D, s * 0.34, 0.08, 0.92, 0, 0, 0, 1, 1.35, 0.5], shine = s => [ball(0.045), W, s * 0.34 + 0.04, 0.14, 0.985], smile = [ring(0.27, 0.035, Math.PI), D, 0, -0.22, 0.93, -0.2, 0, Math.PI];
+  const face = look?.face === 'ko' ? 5 : (look?.face | 0) % 5, gl = (look?.glasses | 0) % 6, eye = s => [ball(0.13), D, s * 0.34, 0.08, 0.92, 0, 0, 0, 1, 1.35, 0.5], shine = s => [ball(0.045), W, s * 0.34 + 0.04, 0.14, 0.985], smile = [ring(0.27, 0.035, Math.PI), D, 0, -0.22, 0.93, -0.2, 0, Math.PI];
   P.push(...[
     [...both(eye), ...both(shine), smile], [eye(1), shine(1), [box(0.26, 0.05, 0.06), D, -0.34, 0.08, 0.95], smile],
     [...both(s => [ring(0.13, 0.035, Math.PI), D, s * 0.34, 0.04, 0.94]), [ball(0.27), '#7d1730', 0, -0.36, 0.84, 0, 0, 0, 1.1, 0.75, 0.45]],
     [...both(eye), ...both(s => [box(0.32, 0.1, 0.12), skin, s * 0.34, 0.22, 0.95]), [box(0.36, 0.045, 0.06), D, 0, -0.34, 0.95]],
     [...both(eye), ...both(shine), ...both(s => [pill(0.09, 0.28), HAIRC[0], s * 0.19, -0.24, 0.98, 0, 0, s * 1.25])],
+    [...both(s => [box(0.36, 0.085, 0.07), D, s * 0.35, 0.09, 0.95, 0, 0, 0.78]), ...both(s => [box(0.36, 0.085, 0.07), D, s * 0.35, 0.09, 0.95, 0, 0, -0.78]), [ring(0.2, 0.035, Math.PI), D, 0, -0.44, 0.9], [pill(0.1, 0.16), '#e5667c', 0.1, -0.42, 0.98, 0.3]], // inerte
   ][face]);
   P.push(...[
     [], both(s => [ring(0.25, 0.045), gc, s * 0.35, 0.08, 1.02]), [[box(0.62, 0.36, 0.1), D, -0.36, 0.08, 1.02], [box(0.62, 0.36, 0.1), D, 0.36, 0.08, 1.02], [box(1.9, 0.08, 0.08), D, 0, 0.2, 0.9]],
@@ -108,13 +122,14 @@ export function headParts(look) {
     [[new THREE.CylinderGeometry(0.98, 0.9, 0.42, 20, 1, true), '#e2b64e', 0, 0.82, 0], ...spin(6, t => [new THREE.ConeGeometry(0.27, 0.6, 4), '#e2b64e', Math.sin(t) * 0.92, 1.28, Math.cos(t) * 0.92]), ...spin(6, t => [ball(0.1), hc, Math.sin(t) * 0.98, 0.84, Math.cos(t) * 0.98])],
     [[new THREE.ConeGeometry(1.02, 1.5, 18), hc, 0.12, 1, 0, 0, 0, -0.18], [new THREE.ConeGeometry(0.42, 1, 12), hc, 0.62, 1.42, 0, 0, 0, -1.5], [ring(1.02, 0.18), W, 0, 0.36, 0, HALF_PI], [ball(0.24), W, 1.15, 1.32, 0]],
     [...both(s => [pill(0.24, 1.15), hc, s * 0.42, 1.65, 0, 0, 0, s * -0.16, 1, 1, 0.6]), ...both(s => [pill(0.12, 0.95), W, s * 0.42, 1.65, 0.12, 0, 0, s * -0.16, 1, 1, 0.4])],
+    [[dome(1.16,0.53),'#64714a',0,0.21,0],[tube(1.15,1.18,0.16,24),'#34422d',0,0.32,0],[box(0.26,0.21,0.08),'#d6bb76',0,0.33,1.15]],
   ][hat]);
   return P;
 }
 
 // Le véhicule complet : { g, tilt, wheels, lean, dispose }
 export function buildRide(look) {
-  const pick = (list, v) => list[(v | 0) % list.length], ride = pick(RIDES, look?.ride), color = pick(COLORS, look?.rideC), jacket = pick(COLORS, look?.topC), skin = pick(SKINS, look?.skin), style = (look?.wheels | 0) % WHEELS.length;
+  const pick = (list, v) => list[(v | 0) % list.length], ride = pick(RIDES, look?.ride), color = pick(COLORS, look?.rideC), jacket = look?.top===7 ? '#65734a' : pick(COLORS, look?.topC), skin = pick(SKINS, look?.skin), style = (look?.wheels | 0) % WHEELS.length;
   const g = new THREE.Group(), tilt = new THREE.Group(); g.add(tilt);
   const [sy, sz] = ride.seat, arm = side => [pill(0.24, 0.95), jacket, side * 0.72, sy + 0.95, sz + 0.62, 1.15, 0, side * -0.18], hand = side => [ball(0.27), skin, side * 0.78, sy + 0.72, sz + 1.3];
   const body = new THREE.Mesh(merge([...ride.body(color), [pill(0.68, 0.6), jacket, 0, sy + 0.75, sz], arm(1), arm(-1), hand(1), hand(-1)]), paintMat); body.receiveShadow = true; tilt.add(body);

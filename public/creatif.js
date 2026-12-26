@@ -44,5 +44,3 @@ function creativeReveal(r, res) {
   return null;
 }
 
-// ----- Puissance 4 -----
-const fourBoard = d => `<div class="four">${d.board.map((v, i) => `<i class="${v < 0 ? '' : 'p' + v} ${i === d.last ? 'fresh' : ''} ${d.line?.includes(i) ? 'line' : ''}" style="--r:${Math.floor(i / 7) + 1}"></i>`).join('')}</div>`;

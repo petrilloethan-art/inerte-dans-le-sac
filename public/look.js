@@ -3,10 +3,10 @@ const COLORS = ['#c65b4e', '#d58a45', '#dfb757', '#86a673', '#4f938b', '#5587ab'
 const SKINS = ['#ffe0c7', '#f7c79c', '#dfa06f', '#b97745', '#8a5330', '#5c3621'];
 const HAIRC = ['#2a1c16', '#6b3f22', '#b8722e', '#f0c659', '#d9482b', '#b9bcc9', '#ff7ac2', '#3f8cff'];
 const PARTS = [
-  { id: 'hat', name: 'Chapeau', color: 'hatC', options: ['Aucun', 'Casquette', 'Haut-de-forme', 'Cône de fête', 'Bonnet', 'Cow-boy', 'Couronne', 'Bonnet de Noël', 'Oreilles de lapin'] },
+  { id: 'hat', name: 'Chapeau', color: 'hatC', options: ['Aucun', 'Casquette', 'Haut-de-forme', 'Cône de fête', 'Bonnet', 'Cow-boy', 'Couronne', 'Bonnet de Noël', 'Oreilles de lapin','Casque militaire'] },
   { id: 'glasses', name: 'Lunettes', color: 'glassesC', options: ['Aucune', 'Rondes', 'Soleil', 'Cœurs', 'Étoiles', 'Lunettes 3D'] },
-  { id: 'top', name: 'Veste', color: 'topC', options: ['T-shirt', 'Blouson', 'Sweat à capuche', 'Smoking', 'Marinière', 'Chemise à fleurs', 'Gilet à paillettes'] },
-  { id: 'pants', name: 'Pantalon', color: 'pantsC', options: ['Jean', 'Short', 'Jogging', 'Jupe', 'À carreaux', 'Pattes d’eph'] },
+  { id: 'top', name: 'Veste', color: 'topC', options: ['T-shirt', 'Blouson', 'Sweat à capuche', 'Smoking', 'Marinière', 'Chemise à fleurs', 'Gilet à paillettes','Tenue armée'] },
+  { id: 'pants', name: 'Pantalon', color: 'pantsC', options: ['Jean', 'Short', 'Jogging', 'Jupe', 'À carreaux', 'Pattes d’eph','Treillis'] },
   { id: 'shoes', name: 'Chaussures', color: 'shoesC', options: ['Baskets', 'Bottes', 'Claquettes', 'Talons', 'Palmes'] },
   { id: 'held', name: 'En main', options: ['Rien', 'Carotte', 'Chou', 'Poireau', 'Aubergine', 'Brocoli', 'Maïs', 'Piment', 'Radis', 'Bière', 'Champagne'] },
   { id: 'hair', name: 'Cheveux', color: 'hairC', palette: HAIRC, options: ['Aucun', 'Courts', 'Longs', 'Frisés', 'Crête', 'Chignon', 'Carré'] },
@@ -40,6 +40,7 @@ function avatarSVG(look, mode = 'body') {
     () => pair(() => limb('M69 128L71 164', skin, 9)) + `<path d="M42 122H78L88 150Q60 158 32 150Z" fill="${c}" ${S}/>`,
     () => pair(() => limb('M69 128L71 164', c, 13) + '<path d="M66 134H76M66 144H77M67 154H78M71 128V166" stroke="#0004" stroke-width="2.5"/>'),
     () => pair(() => `<path d="M62 126H78L85 168H64Z" fill="${c}" ${S}/>`),
+    () => pair(() => limb('M69 128L71 162','#606846',15)+'<path d="M63 137l12 -4 2 8 -13 5zM65 152l10 -3 2 6 -12 3z" fill="#353e30"/><rect x="67" y="140" width="12" height="10" rx="2" fill="#938859" stroke="#303626" stroke-width="2"/>'),
   ][L.pants]();
 
   const k = L.shoesC, shoes = pair(() => [
@@ -59,8 +60,9 @@ function avatarSVG(look, mode = 'body') {
     () => torso('#f7f3ea', `<path d="M42 98Q60 103 78 98M41 108Q60 113 79 108M40 118Q60 123 80 118" fill="none" stroke="${t}" stroke-width="5"/><path d="${torsoD}" fill="none" ${S}/>`),
     () => torso(t, `<g fill="#fff">${[[49, 100], [66, 96], [57, 114], [73, 111], [46, 121], [68, 125]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6"/><circle cx="${x}" cy="${y}" r="1.4" fill="#ffd23f"/>`).join('')}</g><path d="M53 86L60 95L67 86" fill="${skin}" ${S}/>`),
     () => torso('#f7f3ea', `<path d="M42 90L55 86L58 130Q46 131 39 128ZM78 90L65 86L62 130Q74 131 81 128Z" fill="${t}" ${S}/><g fill="#fff">${[[46, 97], [51, 106], [45, 115], [52, 122], [73, 97], [69, 106], [75, 115], [68, 122]].map(([x, y]) => `<path d="M${x} ${y - 3}l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>`).join('')}</g>`),
+    () => torso('#646e45','<path fill="#36452d" d="M43 94l9 -4 8 8 -8 12 -10 -1zM62 110l15 -11 2 17 -8 6zM41 120l10 -4 10 13 -19 -2z"/><path d="M44 114l6 -10 9 4 -4 7zM66 90l11 3 -6 9 -8 -2z" fill="#b09d6c"/><path d="M60 92v36M42 122h37" stroke="#242b22" stroke-width="4"/><path d="M44 103h12v12H44zM64 103h12v12H64z" fill="#849062" stroke="#252c22" stroke-width="2"/><path fill="#dace91" d="M56 120h8v5h-8z"/>'),
   ][L.top]();
-  const sleeve = L.top === 4 ? '#f7f3ea' : L.top === 6 ? '#f7f3ea' : t, short = L.top === 0 || L.top === 5;
+  const sleeve = L.top === 7 ? '#59663f' : L.top === 4 ? '#f7f3ea' : L.top === 6 ? '#f7f3ea' : t, short = L.top === 0 || L.top === 5;
   const arm = `<circle cx="93" cy="119" r="6.5" fill="${skin}" ${S}/>${limb('M77 96Q90 103 92 114', short ? skin : sleeve, 9)}${short ? limb('M77 96Q83 98 86 102', t, 11) : ''}`;
 
   // Objets tenus, dessinés autour de la main (0, 0)
@@ -113,7 +115,7 @@ function avatarSVG(look, mode = 'body') {
     `<path d="M36 24Q38 -10 52 -6Q60 0 68 -6Q82 -10 84 24Z" fill="${q}" ${S}/><path d="M8 18Q30 34 60 31Q90 34 112 18Q104 40 60 40Q16 40 8 18Z" fill="${q}" ${S}/><path d="M37 20Q60 28 83 20" fill="none" stroke="${ink}" stroke-width="4"/>`,
     `<path d="M34 28L30 -4L46 10L60 -10L74 10L90 -4L86 28Q60 34 34 28Z" fill="#ffd23f" ${S}/><circle cx="60" cy="17" r="4.5" fill="${q}" ${S}/><circle cx="44" cy="19" r="3" fill="${q}"/><circle cx="76" cy="19" r="3" fill="${q}"/>`,
     `<path d="M30 30Q34 -6 68 -4Q96 0 102 30Q90 14 84 20L88 30Z" fill="${q}" ${S}/><path d="M26 24H94V37H26Z" rx="6" fill="#fff" ${S}/><circle cx="102" cy="33" r="7.5" fill="#fff" ${S}/>`,
-    `<path d="M46 22Q28 -24 42 -26Q56 -24 54 20ZM74 22Q92 -24 78 -26Q64 -24 66 20Z" fill="${q}" ${S}/><path d="M47 10Q38 -14 42 -18Q49 -14 50 10ZM73 10Q82 -14 78 -18Q71 -14 70 10Z" fill="#fff8"/>`][L.hat];
+    `<path d="M46 22Q28 -24 42 -26Q56 -24 54 20ZM74 22Q92 -24 78 -26Q64 -24 66 20Z" fill="${q}" ${S}/><path d="M47 10Q38 -14 42 -18Q49 -14 50 10ZM73 10Q82 -14 78 -18Q71 -14 70 10Z" fill="#fff8"/>`, '<path d="M25 35Q23 2 60 2T95 35Z" fill="#66714a" stroke="#1a2330" stroke-width="3"/><path d="M29 21L49 9l10 9 -9 13H31zM74 8l14 10 -7 15 -13 -6z" fill="#374932"/><rect x="23" y="29" width="74" height="9" rx="4" fill="#303d29" stroke="#192120" stroke-width="3"/><rect x="55" y="28" width="10" height="10" rx="2" fill="#d6bb76"/>'][L.hat];
 
   const head = `<g class="av-head">${back}<circle cx="27" cy="53" r="6" fill="${skin}" ${S}/><circle cx="93" cy="53" r="6" fill="${skin}" ${S}/><ellipse cx="60" cy="50" rx="33" ry="33" fill="${skin}" ${S}/>${face}${front}${glasses}${hat}</g>`;
   // De dos : la nuque et le chapeau, sans le visage

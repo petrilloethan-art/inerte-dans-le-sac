@@ -31,5 +31,5 @@ assert(table.bon < table.normal + 1.5 && Math.max(table.bon, table.normal) < Mat
 for (const kind of ['normal', 'bon']) console.log(`   ${kind} contre 5 robots :`, ['facile', 'moyen', 'fort'].map((n, l) => { const r = Array.from({ length: 8 }, (_, s) => run(kind, 5, l, s * 7 + l, s % 5)); return `${n} place ${avg(r.map(o => o.place)).toFixed(1)}`; }).join(', '));
 const rides = [0, 1, 2, 3, 4].map(l => avg([1, 2, 3, 4].map(s => run('bon', 0, 0, s, l).time))); console.log('   temps par véhicule :', rides.map(v => v.toFixed(1)).join(' · '));
 assert(Math.max(...rides) - Math.min(...rides) < 6, 'véhicules équilibrés');
-for (const w of ['box', 'item', 'boost', 'star', 'snail', 'slow', 'drop', 'fire', 'boom', 'jump', 'land', 'crash', 'mini', 'done', 'hit:banana', 'hit:missile', 'hit:bomb', 'hit:cow', 'hit:star']) assert(seen.has(w), 'jamais vu : ' + w);
+for (const w of ['box', 'item', 'boost', 'star', 'snail', 'slow', 'drop', 'fire', 'boom', 'jump', 'land', 'crash', 'mini', 'done', 'hit:banana', 'hit:missile', 'hit:bomb', 'hit:cow', 'hit:star', 'hit:roll', 'hit:rock', 'slip']) assert(seen.has(w), 'jamais vu : ' + w);
 console.log('OK karts, ' + C.name);

@@ -46,22 +46,24 @@ function renderWheels(b) {
 const champion = (id, label) => `<aside class="champion"><i class="rays"></i><div class="crown">👑</div>${body(player(id).look)}<strong>${esc(player(id).name)}</strong><span>${label}</span></aside>`;
 
 // ---------- Fin de partie ----------
+let endView = null; const stopEnd = () => { endView?.stop(); endView = null; };
+const endSound = (type, n) => ({ place: () => { n === 1 ? tune(523, 659, 784, 1046, 1318) : tune(...(n === 2 ? [330, 440, 554] : [262, 349, 440])); if (n === 1) jukebox('victoire'); }, roll: () => beep(120 + n * 3, 0.05, 'square', 0, 0.05 + n * 0.004), fire: () => beep(80 + Math.random() * 30, 0.3, 'triangle', 0, 0.12), bag: () => { beep(420, 0.1, 'triangle', 0, 0.2); beep(95, 0.3, 'square', 0.02, 0.2); }, thud: () => beep(62, 0.4, 'triangle', 0, 0.4), gage: () => tune(392, 330, 262) }[type]?.());
+async function ceremony(f, list) {
+  const p = f.last && player(f.last), ahead = p && list.filter(q => q.score > p.score).at(-1), open = () => state.phase === 'end' && state.finale?.step === f.step;
+  const reel = [...f.gages, ...f.gages, ...f.gages, ...f.gages.slice(0, f.i + 1)], line = !p ? '' : list.filter(q => q.score === p.score).length > 1 ? 'Dernière place partagée, le sort a choisi' : `Il lui manquait ${nf(ahead.score - p.score)} points`;
+  if (!endView) {
+    app.innerHTML = '<div class="fin3d"></div>'; let made = null;
+    try { const { openPodium } = await import('/podium3d.js'); await document.fonts?.load('600 40px "Barlow Condensed"'); if (!open()) return; if (!endView) made = openPodium(app, { list, sound: endSound, fast: !!state.quick }); } catch (e) { console.error(e); }
+    if (made) endView = made;
+  }
+  if (endView) { if (f.step === 'shame') endView.shame({ id: f.last, line, reel }); return; }
+  // Sans 3D : la version simple
+  const spot = q => (q ? `<div class="p${q.rank}">${body(q.look)}<strong>${esc(q.name)}</strong><em>${nf(q.score)}</em><i>${q.rank}</i></div>` : '');
+  app.innerHTML = f.step === 'podium' ? `<div class="play"><h1>Le podium</h1><div class="podium">${spot(list[1])}${spot(list[0])}${spot(list[2])}</div></div>` : `<div class="play"><p class="kind">Le bon perdant</p><h1>${esc(p.name)}</h1><p class="solution">${esc(f.gages[f.i])}</p></div>`;
+}
 function renderEnd() {
   const f = state.finale, list = [...state.players].sort((a, b) => b.score - a.score);
-  if (f?.step === 'podium') {
-    const spot = (i, d) => (list[i] ? `<div class="p${i + 1}" style="--w:${d}s">${i ? '' : '<b class="rays"></b><div class="crown">👑</div>'}${body(list[i].look)}<strong>${esc(list[i].name)}</strong><em>${nf(list[i].score)}</em><i>${list[i].rank}</i></div>` : '');
-    app.innerHTML = `<div class="play grand"><h1>Et le podium est…</h1><div class="podium">${spot(1, 2.4)}${spot(0, 4.8)}${spot(2, 0.6)}</div></div>`;
-    for (let i = 0; i < 26; i++) beep(150, 0.05, 'square', 2.6 + i * 0.08, 0.05 + i * 0.004);
-    beep(196, 0.3, 'square', 0.6, 0.14); beep(262, 0.3, 'square', 2.4, 0.14); const k = key;
-    setTimeout(() => { if (key !== k) return; confetti(8000); fireworks(); jukebox('victoire'); }, 4900); return;
-  }
-  if (f?.step === 'shame') {
-    const p = player(f.last), reel = [...f.gages, ...f.gages, ...f.gages, ...f.gages.slice(0, f.i + 1)];
-    app.innerHTML = `<div class="play shame"><div class="rain">${Array.from({ length: 46 }, (_, i) => `<i style="left:${i * 2.2 + (i * 37 % 7) * 0.3}%;animation-delay:-${(i * 0.37) % 1.1}s"></i>`).join('')}</div><div class="loser"><div class="cloud">🌧️</div><div class="dunce"></div>${body({ ...p.look, hat: 0, held: 0 })}</div><div class="sentence"><p class="kind">Le dernier des derniers</p><h1>${esc(p.name)}</h1><p class="rule">${nf(p.score)} points. Une honte.</p><div class="reel"><ol>${reel.map(g => `<li>${esc(g)}</li>`).join('')}</ol></div><p class="rule order">Ton gage</p></div></div>`;
-    const ol = $('.reel ol'), k = key; requestAnimationFrame(() => setTimeout(() => { if (key !== k) return; const h = ol.firstElementChild.offsetHeight; ol.style.transform = `translateY(${-h * (reel.length - 1)}px)`; }, 2600));
-    for (let i = 0; i < 24; i++) beep(700, 0.03, 'square', 2.7 + 4.6 * (1 - (1 - i / 24) ** 0.42), 0.06);
-    setTimeout(() => { if (key === k) { $('.reel').classList.add('done'); tune(392, 330, 262); } }, 7700); return;
-  }
+  if (f?.step === 'podium' || f?.step === 'shame') return ceremony(f, list);
   const hall = state.hall || [], sips = [...state.players].filter(p => p.sips).sort((a, b) => b.sips - a.sips)[0];
   const row = (rk, look, name, pts, extra = '') => `<li><b class="rk">${rk}</b>${face(look)}<span>${esc(name)}${extra}</span><b>${nf(pts)}</b></li>`;
   app.innerHTML = `<div class="play totals"><section><h2>Cette partie</h2><ol class="rows ${list.length > 10 ? 'many' : ''}">${list.map(p => row(p.rank, p.look, p.name, p.score, p.sips ? ` <small>🍺 ${p.sips}</small>` : '')).join('')}</ol></section>${hall.length ? `<section><h2>Toute la soirée</h2><ol class="rows ${hall.length > 10 ? 'many' : ''}">${hall.slice(0, 20).map((h, i) => row(i + 1, h.look, h.name, h.points, ` <small>${h.wins ? `🏆 ${h.wins} · ` : ''}${h.games} partie${h.games > 1 ? 's' : ''}</small>`)).join('')}</ol></section>` : ''}${sips ? `<p class="rule">Plus grosse descente : ${esc(sips.name)}, ${sipText(sips.sips)}.</p>` : ''}</div>`;

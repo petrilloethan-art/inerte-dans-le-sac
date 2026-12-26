@@ -18,7 +18,7 @@ class Race {
     this.karts = racers.map((r, i) => ({
       i, id: r.id, bot: !!r.bot, level: clamp(r.level | 0, 0, 2), away: false, ...PERKS[mod(r.look?.ride | 0, PERKS.length)],
       s: -7 - Math.floor(i / 2) * 7, x: i % 2 ? 4.2 : -4.2, psi: 0, v: 0, h: 0, vh: 0, dir: 0, st: 0, push: 0, rub: false,
-      item: null, slide: false, hold: 0, pts: 0, style: 0, roll: 0, next: null, boost: 0, spin: 0, safe: 0, star: 0, magnet: 0, slow: 0, count: 0, charge: 0, done: null, by: null, rank: i + 1, lane: (rnd() - 0.5) * 7, form: 0.975 + rnd() * 0.045, seed: rnd() * 99, useAt: 0, p: { s: 0, x: 0, psi: 0, h: 0 },
+      item: null, slide: false, hold: 0, pts: 0, style: 0, roll: 0, next: null, boost: 0, spin: 0, slick: 0, safe: 0, star: 0, magnet: 0, slow: 0, count: 0, charge: 0, done: null, by: null, rank: i + 1, lane: (rnd() - 0.5) * 7, form: 0.975 + rnd() * 0.045, seed: rnd() * 99, useAt: 0, p: { s: 0, x: 0, psi: 0, h: 0 },
     }));
     this.karts.forEach(k => this.keep(k));
     this.boxes = C.boxes.map(() => -99); this.barrels = C.barrels.map(() => -99); // heure de retour
@@ -72,7 +72,9 @@ class Race {
     let aim = clamp(bend * 230, -6, 6) + k.lane * (Math.abs(bend) > 0.01 ? 0.3 : 1) + Math.sin(t * 0.7 + k.seed) * B.wob;
     if (!k.item && !k.roll) { let best = 1e9; C.boxes.forEach((o, i) => { const d = gap(o.s, k.s); if (d > 3 && d < 38 && this.boxes[i] <= t && Math.abs(o.x - k.x) < best) { best = Math.abs(o.x - k.x); aim = o.x; } }); }
     const block = [], see = (o, x) => { const d = gap(o.s, k.s); if (d > 1 && d < 34 && Math.abs(Math.sin(o.s * 7.3 + k.seed)) < B.see) block.push(x); };
-    C.barrels.forEach((o, i) => { if (this.barrels[i] <= t) see(o, o.x); }); C.cows.forEach(o => see(o, C.cowX(o, t + gap(o.s, k.s) / Math.max(10, k.v)))); this.bananas.forEach(o => see(o, o.x)); this.beers.forEach(o => see(o, o.x)); C.slows.forEach(o => see(o, o.x));
+    C.barrels.forEach((o, i) => { if (this.barrels[i] <= t) see(o, o.x); }); C.cows.forEach(o => see(o, C.cowX(o, t + gap(o.s, k.s) / Math.max(10, k.v)))); this.bananas.forEach(o => see(o, o.x)); this.beers.forEach(o => see(o, o.x)); C.slows.forEach(o => see(o, o.x)); C.slicks.forEach(o => see(o, o.x));
+    for (const o of C.rocks) { const w = C.rockAt(o, t + 0.5); if (w) see(w, w.x); }
+    for (const o of C.rolls) for (const n of [0, 1]) { const w = C.rollAt(o, t, n), d = w && gap(w.s, k.s); if (w && d > 1 && d < 58 && Math.abs(Math.sin(w.s * 0.01 + k.seed)) < B.see) block.push(w.x); }
     if (block.length) { const free = x => Math.min(...block.map(b => Math.abs(b - x))); if (free(aim) < 3.6) aim = [-8, -6, -4, -2, 0, 2, 4, 6, 8].sort((a, b) => Math.min(4.5, free(b)) - Math.min(4.5, free(a)) || Math.abs(a - aim) - Math.abs(b - aim))[0]; }
     aim = clamp(aim, -HALF + 1.5, HALF - 1.5);
     if (k.item && t > 0) { if (!k.useAt) k.useAt = t + B.wait[0] + this.rnd() * (B.wait[1] - B.wait[0]); else if (t > k.useAt) this.use(k); }
@@ -86,7 +88,7 @@ class Race {
     const order = this.ranking(), lead = order.find(k => k.done === null)?.s ?? 0;
     order.forEach((k, i) => { k.rank = i + 1; });
     for (const k of live) {
-      for (const c of ['boost', 'spin', 'safe', 'star', 'magnet', 'slow']) if (k[c] > 0) k[c] = Math.max(0, k[c] - DT);
+      for (const c of ['boost', 'spin', 'safe', 'star', 'magnet', 'slow', 'slick']) if (k[c] > 0) k[c] = Math.max(0, k[c] - DT);
       if (k.roll > 0 && (k.roll -= DT) <= 0) { k.roll = 0; k.item = k.next; k.count = 3; this.say('item', k); }
       const auto = k.bot || k.away || k.done !== null, air = k.h > 0 || k.vh > 0, bend = C.k(k.s), off = !air && Math.abs(k.x) > HALF;
       // Vitesse
@@ -103,9 +105,9 @@ class Race {
       if (!air) k.v = toward(k.v, want, (want > k.v ? (k.boost || k.magnet || k.star ? 42 : 13 + 14 * (1 - k.v / VMAX)) : k.spin ? 60 : 16) * DT);
       // Volant : progressif, avec une aide qui garde le kart dans le sens de la route
       const ask = k.spin ? 0 : auto ? this.brain(k) : k.dir;
-      k.st = toward(k.st, ask, (ask === 0 || ask * k.st < 0 ? 10 : 6) * DT);
-      const grip = air ? 0.35 : 1, sdot = k.v * Math.cos(k.psi) / clamp(1 - bend * k.x, 0.6, 1.5);
-      k.psi += (k.st * 1.25 * k.turn * grip * Math.min(1, k.v / 14) - (1 - 0.6) * bend * sdot * (air ? 0.4 : 1) - k.psi * (k.spin ? 6 : ask ? 1.25 : 3)) * DT;
+      k.st = toward(k.st, ask, (ask === 0 || ask * k.st < 0 ? 13 : 8) * DT); // le volant répond tout de suite
+      const grip = air ? 0.35 : k.slick ? 0.28 : 1, sdot = k.v * Math.cos(k.psi) / clamp(1 - bend * k.x, 0.6, 1.5);
+      k.psi += (k.st * 1.25 * k.turn * grip * Math.min(1, k.v / 14) - (1 - 0.6) * bend * sdot * (air ? 0.4 : 1) - k.psi * (k.spin ? 6 : k.slick ? 0.5 : ask ? 1.25 : 3)) * DT;
       k.psi = clamp(k.psi, -0.62, 0.62);
       k.x += (k.v * Math.sin(k.psi) + k.push) * DT; k.push = toward(k.push, 0, 26 * DT);
       k.s += sdot * DT;
@@ -142,6 +144,9 @@ class Race {
         this.barrels[i] = t + 7; this.say('crash', k, { i });
         if (!k.star && !k.boost && !k.safe) k.v *= 0.5;
       });
+      if (C.slicks.some(o => touch(o, 5, 3)) && !k.star) { if (!k.slick) { this.say('slip', k); k.psi = clamp(k.psi * 1.5 + (k.st || this.rnd() - 0.5) * 0.12, -0.5, 0.5); } k.slick = 0.5; }
+      for (const o of C.rolls) for (const n of [0, 1]) { const w = C.rollAt(o, t, n); if (w && touch(w, 2.5, 2.6)) this.hit(k, 'roll'); }
+      for (const o of C.rocks) { const w = C.rockAt(o, t); if (w?.down && w.end < 0.5 && touch(w, 2.2, 2.4)) this.hit(k, 'rock'); }
       for (const o of C.cows) if (touch(o, 2.3, 2.5, C.cowX(o, t))) this.hit(k, 'cow');
       const b = this.bananas.findIndex(o => touch(o, 1.9, 1.9) && !(o.by === k.i && t - o.t < 1));
       if (b >= 0) { const o = this.bananas[b]; if (this.hit(k, 'banana', o.by)) this.bananas.splice(b, 1); }

@@ -1,13 +1,13 @@
 // Affichage de la course sur la TV : une vue par joueur (1 à 4), côte à côte.
 // Le moteur 3D et la carte ne sont créés qu'une fois, puis réutilisés à chaque course.
 import * as THREE from '/three.module.js';
-import { merge, buildRide, DRINK } from '/rides.js';
+import { merge, buildRide, DRINK, tuner } from '/rides.js';
 import { buildWorld, cowParts } from '/valais3d.js';
 const C = window.circuit(), K = window.KartRace, TAU = Math.PI * 2, HP = Math.PI / 2;
 const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const DOTS = ['#d9574a', '#4b8fd0', '#e2b13f', '#5aa86a'];
 const LEVELS = [1, 0.82, 0.68, 0.55, 0.45]; // finesse de l'image
-let stage = null, quality = 0; // une seule scène en mémoire : celle du circuit en cours
+const fine = tuner(LEVELS.length); let stage = null, quality = 0; // une seule scène en mémoire : celle du circuit en cours
 
 const paint = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), ball = (r = 1) => new THREE.SphereGeometry(r, 14, 10), tube = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n);
@@ -40,6 +40,11 @@ function createStage() {
   const q = paint(128, 128, g => { const l = g.createLinearGradient(0, 0, 128, 128); l.addColorStop(0, '#6fb2d6'); l.addColorStop(0.5, '#9a86c9'); l.addColorStop(1, '#d98fa8'); g.fillStyle = l; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#fffaf0'; g.lineWidth = 9; g.strokeRect(5, 5, 118, 118); g.fillStyle = '#fffaf0'; g.font = '700 92px "Barlow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 64, 70); });
   const boxes = pool(box(2.3, 2.3, 2.3), new THREE.MeshBasicMaterial({ map: q, transparent: true, opacity: 0.94 }), C.boxes.length);
   const barrels = pool(merge([[tube(1.05, 1.05, 2.5, 18), '#9a6a3e', 0, 1.25], [tube(1.2, 1.2, 0.95, 18), '#a87545', 0, 1.25], ...[0.35, 0.85, 1.65, 2.15].map(y => [tube(1.17, 1.17, 0.16, 18), '#4b4f54', 0, y]), [tube(0.95, 0.95, 0.06, 18), '#c79a63', 0, 2.52]]), solid, C.barrels.length);
+  // Pièges qui bougent : meules ou boules de neige, pierres et leur ombre, plaques glissantes
+  const W = C.winter, rolls = pool(merge(W ? [[new THREE.IcosahedronGeometry(1.75, 2), '#f3f8fd'], ...[0, 1, 2, 3, 4, 5, 6].map(i => [ball(0.5), ['#dfeaf4', '#ffffff'][i % 2], Math.sin(i * 2.4) * 1.45, Math.cos(i * 1.7) * 1.4, Math.sin(i * 1.1 + 1) * 1.3])] : [[tube(1.75, 1.75, 1.15, 30), '#c88a3c', 0, 0, 0, 0, 0, HP], [tube(1.62, 1.62, 1.2, 30), '#eec25a', 0, 0, 0, 0, 0, HP], [tube(1.1, 1.1, 1.23, 26), '#b8752e', 0, 0, 0, 0, 0, HP], [tube(0.98, 0.98, 1.26, 26), '#eec25a', 0, 0, 0, 0, 0, HP], ...[0, 1, 2].map(i => [box(1.28, 0.24, 0.5), '#a4642a', 0, Math.sin(i * TAU / 3) * 0.55, Math.cos(i * TAU / 3) * 0.55, -i * TAU / 3])]), solid, 8);
+  const rocks = pool(merge([[new THREE.IcosahedronGeometry(1.8, 0), W ? '#8d9cab' : '#8a8075', 0, 0, 0, 0.3, 0.5, 0, 1.05, 0.95, 1.1], [new THREE.IcosahedronGeometry(1, 0), W ? '#f1f6fb' : '#a0968a', 0.6, 0.95, -0.2, 0.8, 0, 0.4, 1.1, 0.7, 1], [new THREE.IcosahedronGeometry(0.75, 0), W ? '#7d8b99' : '#746a60', -1.2, -0.7, 0.8]]), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 8);
+  const shades = pool(new THREE.PlaneGeometry(5.4, 5.4).rotateX(-HP), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, map: paint(128, 128, g => { const l = g.createRadialGradient(64, 64, 4, 64, 64, 46); l.addColorStop(0, 'rgba(16,12,16,.8)'); l.addColorStop(1, 'rgba(16,12,16,.35)'); g.fillStyle = l; g.beginPath(); g.arc(64, 64, 48, 0, TAU); g.fill(); g.lineWidth = 9; g.strokeStyle = '#ff5533'; g.beginPath(); g.arc(64, 64, 55, 0, TAU); g.stroke(); }) }), 8);
+  { const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, map: paint(256, 384, (g, w, h) => { const blob = (x, y, a, b, c) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i <= 40; i++) { const t = i / 40 * TAU, r = 1 + Math.sin(t * 3 + a) * 0.06 + Math.sin(t * 5 + b) * 0.05; g.lineTo(x + Math.cos(t) * a * r, y + Math.sin(t) * b * r); } g.fill(); }; blob(128, 192, 112, 172, W ? '#9fd0ea' : '#4a3423'); blob(128, 192, 98, 156, W ? '#c4e6f6' : '#5e432d'); g.lineCap = 'round'; g.lineWidth = 7; g.strokeStyle = W ? '#ffffffd0' : '#8a6a4880'; for (const [x, y, d] of [[78, 110, 70], [150, 90, 50], [110, 210, 90], [170, 250, 44], [84, 290, 50]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + d * 0.6, y - d * 0.5); g.stroke(); } }) }), g0 = new THREE.PlaneGeometry(6.6, 10.4).rotateX(-HP); C.slicks.forEach(o => { const g = new THREE.Group(); g.add(new THREE.Mesh(g0, m)); scene.add(lay(g, o.s, o.x, 0.12)); }); }
   const cows = C.cows.map(() => { const m = new THREE.Mesh(merge(cowParts()), solid); m.receiveShadow = true; scene.add(m); return m; });
   // Objets lancés
   const bananas = pool(merge([[new THREE.TorusGeometry(0.75, 0.27, 8, 12, 2.5), '#f0c437', 0, 0.25, 0, 0, 0, 0.32], [ball(0.17), '#5f4520', 0.72, 0.5], [ball(0.17), '#5f4520', -0.78, 0.46]]), solid, 40);
@@ -66,8 +71,8 @@ function createStage() {
   scene.updateMatrixWorld(true); scene.traverse(o => { if (o.isInstancedMesh || (o.isMesh && !o.parent?.parent)) o.matrixAutoUpdate = o.matrixAutoUpdate && !o.isInstancedMesh; }); scene.matrixWorldAutoUpdate = false;
   const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 2600);
   // Une première image cachée : les matières et les ombres sont prêtes avant le départ, donc pas d'à-coup
-  { const p = C.pos(-20, 0, 6); cam.position.set(p.x, p.y, p.z); const o = C.pos(20, 0, 3); cam.lookAt(o.x, o.y, o.z); cam.updateMatrixWorld(); renderer.setSize(320, 180, false); renderer.setViewport(0, 0, 320, 180); renderer.setScissor(0, 0, 320, 180); boxes.count = barrels.count = 1; const all = []; scene.traverse(q => { if (q.frustumCulled && q.isMesh) { q.frustumCulled = false; all.push(q); } }); renderer.render(scene, cam); all.forEach(q => { q.frustumCulled = true; }); }
-  return { map: C.map, trail, canvas, renderer, world, scene, cam, lay, solid, boxes, barrels, cows, bananas, beers, missiles, bombs, puff, flow, pm, parts, blobM, blobG, bubbleM, bubbleG, P };
+  { const p = C.pos(-20, 0, 6); cam.position.set(p.x, p.y, p.z); const o = C.pos(20, 0, 3); cam.lookAt(o.x, o.y, o.z); cam.updateMatrixWorld(); renderer.setSize(320, 180, false); renderer.setViewport(0, 0, 320, 180); renderer.setScissor(0, 0, 320, 180); boxes.count = barrels.count = rolls.count = rocks.count = shades.count = 1; const all = []; scene.traverse(q => { if (q.frustumCulled && q.isMesh) { q.frustumCulled = false; all.push(q); } }); renderer.render(scene, cam); all.forEach(q => { q.frustumCulled = true; }); }
+  return { map: C.map, trail, canvas, renderer, world, scene, cam, lay, solid, boxes, barrels, cows, rolls, rocks, shades, bananas, beers, missiles, bombs, puff, flow, pm, parts, blobM, blobG, bubbleM, bubbleG, P };
 }
 
 function nameTag(text) {
@@ -96,12 +101,11 @@ function drawMap(cv, race, racers, colorOf, me) {
 // racers : [{ id, name, look, bot, level }]. on.dash(liste) : à envoyer aux manettes ; on.end(classement) ; on.sound(événement)
 export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
   window.circuit(circuitNo);
-  quality = racers.filter(k => !k.bot).length >= 3 ? 1 : 0;
   const race = K.make(racers, { map: circuitNo }), L = C.L, people = race.karts.filter(k => !k.bot).slice(0, 4), views = (people.length ? people : [null]).map((k, i) => ({ k, i })), n = views.length;
   root.innerHTML = `<div class="race3d n${n}"><div class="cells">${views.map((v, i) => `<section style="--dot:${DOTS[i]}">${v.k ? `<header><b></b><span></span></header><div class="slot"><i></i></div><strong>${esc(racers[v.k.i].name)}</strong><em class="drift"></em><u class="style"></u>` : ''}<canvas></canvas><p></p></section>`).join('')}</div>${n === 1 ? '<ol class="order"></ol>' : ''}<h1 class="call"></h1><div class="title"><h1>${esc(C.name)}</h1><p>📺 Joue sur la TV, ${C.LAPS} tours de ${(L / 1000).toFixed(1).replace('.', ',')} km</p></div></div>`;
   const wrap = root.firstElementChild, cells = [...wrap.querySelectorAll('section')], call = wrap.querySelector('.call'), order = wrap.querySelector('.order');
   const colorOf = k => { const v = views.find(o => o.k === k); return v ? DOTS[v.i] : '#8d989b'; };
-  const S = preload(circuitNo); let raf = 0, stopped = false, last = performance.now(), acc = 0, clock = 0, sent = new Map(), sendAt = 0, hudAt = 0, count = null, slow = 0, stable = 0, seenFrames = 0, ended = false;
+  const S = preload(circuitNo); let raf = 0, stopped = false, last = performance.now(), acc = 0, clock = 0, sent = new Map(), sendAt = 0, hudAt = 0, count = null, ended = false;
   if (S) { wrap.prepend(S.canvas); S.canvas.className = 'view'; } else wrap.classList.add('flat');
 
   const rigs = !S ? [] : race.karts.map(k => {
@@ -112,7 +116,7 @@ export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
   views.forEach(v => { v.x = 0; v.look = 0; v.fov = 0; v.shake = 0; v.dist = 10; v.pos = new THREE.Vector3(); });
 
   // État affiché : entre deux pas de calcul, pour un mouvement parfaitement continu
-  const P = {}, Q = {}, mid = (k, a, f) => lerp(k.p[f], k[f], a), v1 = new THREE.Vector3(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  const drops = [], P = {}, Q = {}, mid = (k, a, f) => lerp(k.p[f], k[f], a), v1 = new THREE.Vector3(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
   const spotAt = (mesh, i, s, x, y, ry = 0, rx = 0) => { C.pos(s, x, y, Q); mesh.setMatrixAt(i, m4.compose(v1.set(Q.x, Q.y, Q.z), qt.setFromEuler(eu.set(-Q.slope + rx, Q.a + ry, 0, 'YXZ')), one)); };
   function draw(a, dt) {
     const t = race.t + (a - 1) * K.DT;
@@ -132,6 +136,7 @@ export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
       if (k.slow && chance(30)) rear((Math.random() - 0.5) * 3, 0, 3.4, { c: '#b48ae0', s: 0.8, life: 0.7, v: 0.8, up: 0.4, a: 0.7, g: 5, grow: 0.3 });
       const snow = C.winter || C.place(s) === 'col', off = Math.abs(x) > C.HALF;
       if (!h && k.v > 12 && (off || snow) && chance(26)) rear((Math.random() - 0.5) * 3, 2.4, 0.3, { c: snow ? '#ffffff' : '#a48f63', s: 1.2, life: 0.55, v: 1.6, up: 2.4, a: 0.55, grow: 3.4 });
+      if (k.slick && !h) for (const e of [-1.5, 1.5]) if (chance(40)) rear(e, 2, 0.3, { c: C.winter ? '#dff2fb' : '#5e432d', s: 0.7, life: 0.5, v: 2.6, up: 4, a: 0.9, g: 12, grow: 0.4 });
       if (k.slide && !h) for (const e of [-1.5, 1.5]) if (chance(24)) rear(e, 2.1, 0.3, { c: '#e6e1d6', s: 1.2, life: 0.6, v: 1.4, up: 1, a: 0.5, grow: 3.2 });
       if ((k.slide || k.charge > 0.5) && !h) for (const e of [-1.5, 1.5]) if (chance(44)) rear(e, 2, 0.2, { c: k.charge >= 2 ? '#c77dff' : k.charge >= 1 ? '#ffb13d' : '#9fd6ff', s: 0.45, life: 0.24, v: 2.4, up: 3, a: 1, g: 9, grow: 0 });
       if (k.spin && chance(30)) rear(0, 0, 0.4, { c: '#dcd6ca', s: 1.4, life: 0.5, v: 2.5, up: 1, a: 0.5, grow: 3 });
@@ -139,6 +144,8 @@ export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
     C.boxes.forEach((o, i) => { const on = race.boxes[i] <= race.t, k = on ? Math.min(1, (race.t - race.boxes[i]) * 4) : 0; C.pos(o.s, o.x, 1.9 + Math.sin(clock * 2.2 + i) * 0.18, Q); S.boxes.setMatrixAt(i, m4.compose(v1.set(Q.x, Q.y, Q.z), qt.setFromEuler(eu.set(0.5, clock * 1.3 + i, 0.35, 'YXZ')), new THREE.Vector3(k, k, k))); }); S.boxes.count = C.boxes.length; S.boxes.instanceMatrix.needsUpdate = true;
     let nb = 0; C.barrels.forEach((o, i) => { if (race.barrels[i] <= race.t) spotAt(S.barrels, nb++, o.s, o.x, 0, i); }); S.barrels.count = nb; S.barrels.instanceMatrix.needsUpdate = true;
     S.cows.forEach((m, i) => { const o = C.cows[i], x = C.cowX(o, t), dir = Math.sign(C.cowX(o, t + 0.05) - x); S.lay(m, o.s, x, Math.abs(Math.sin(t * 13 + i)) * 0.42); m.rotation.y += -dir * HP; m.rotation.x += Math.sin(t * 13 + i) * 0.13; if (Math.random() < 0.25) { C.pos(o.s, x - dir * 1.8, 0.3, Q); S.puff(Q.x, Q.y, Q.z, { c: '#cbb48e', s: 1.1, life: 0.5, v: 1, up: 1.2, a: 0.5, grow: 2 }); } });
+    let nr = 0; C.rolls.forEach(o => { for (const n of [0, 1]) { const w = C.rollAt(o, t, n); if (!w) continue; spotAt(S.rolls, nr++, w.s, w.x, 1.72, n ? 0.55 : -0.55, -(o.s + o.len - w.s) / 1.75); if (Math.random() < 0.5) { C.pos(w.s + 1.4, w.x, 0.3, Q); S.puff(Q.x, Q.y, Q.z, { c: C.winter ? '#ffffff' : '#cbb48e', s: 1.1, life: 0.6, v: 1.4, up: 2, a: 0.5, grow: 2.6 }); } } }); S.rolls.count = nr; S.rolls.instanceMatrix.needsUpdate = true;
+    let nk = 0, ns = 0; C.rocks.forEach((o, i) => { const w = C.rockAt(o, t); if (!w) { drops[i] = 0; return; } const f = w.fall; if (!w.down) { C.pos(w.s, w.x, 0.14, Q); S.shades.setMatrixAt(ns++, m4.compose(v1.set(Q.x, Q.y, Q.z), qt.setFromEuler(eu.set(-Q.slope, Q.a, 0, 'YXZ')), new THREE.Vector3().setScalar((0.55 + 0.45 * f) * (1 + Math.sin(clock * 20) * 0.05)))); } if (f > 0.35) spotAt(S.rocks, nk++, w.s, w.x, 1.35 + 42 * (1 - f) ** 2 * (w.down ? 0 : 1) - w.end * 3.4, w.id, w.down ? w.id : f * 5); if (w.down && drops[i] !== w.id) { drops[i] = w.id; C.pos(w.s, w.x, 0.6, Q); S.puff(Q.x, Q.y, Q.z, { c: C.winter ? '#f2f7fc' : '#b3a898', n: 22, s: 1.5, life: 0.7, v: 7, up: 5, a: 0.7, g: 6, grow: 3 }); if (t > 0 && race.karts.some(k => !k.bot && Math.abs(K.gap(w.s, k.s)) < 60)) on.sound({ type: 'rock' }); } }); S.rocks.count = nk; S.shades.count = ns; S.rocks.instanceMatrix.needsUpdate = S.shades.instanceMatrix.needsUpdate = true;
     const fill = (mesh, list, f) => { list.slice(0, mesh.instanceMatrix.count).forEach((o, i) => f(o, i)); mesh.count = Math.min(list.length, mesh.instanceMatrix.count); mesh.instanceMatrix.needsUpdate = true; };
     fill(S.bananas, race.bananas, (o, i) => spotAt(S.bananas, i, o.s, o.x, 0.15, o.id));
     fill(S.beers, race.beers, (o, i) => spotAt(S.beers, i, o.s, o.x, 0.02, o.id));
@@ -154,9 +161,9 @@ export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
     if (k.done !== null) { const o = clock * 0.5 + view.i, y = r.py + 4.4; cam.position.set(r.px + Math.sin(o) * 11, y, r.pz + Math.cos(o) * 11); look.set(r.px, r.py + 2.4, r.pz); view.fov = 55; }
     else {
       // La caméra roule sur le circuit, juste derrière : elle ne traverse jamais un mur ni une montagne.
-      const back = 10.4 + (k.boost ? 1.6 : 0) + k.v * 0.028; view.dist = lerp(view.dist, back, ease(4, dt)); view.x = lerp(view.x, r.x * 0.9, ease(9, dt)); view.look = lerp(view.look, r.psi, ease(8, dt)); view.shake = Math.max(0, view.shake - dt * 1.8);
+      const back = 11.6 + (k.boost ? 1.6 : 0) + k.v * 0.028; view.dist = lerp(view.dist, back, ease(4, dt)); view.x = lerp(view.x, r.x * 0.9, ease(9, dt)); view.look = lerp(view.look, r.psi, ease(8, dt)); view.shake = Math.max(0, view.shake - dt * 1.8);
       C.pos(r.s - view.dist, clamp(view.x - view.look * 2.6, -11, 11), 0, P); C.pos(r.s + 11, view.x + view.look * 9, 0, Q); const own = r.py - r.h, sh = view.shake * view.shake * 0.7;
-      cam.position.set(P.x + (Math.random() - 0.5) * sh, lerp(P.y, own, 0.35) + 5 + r.h * 0.55 + (Math.random() - 0.5) * sh, P.z); look.set(Q.x, lerp(Q.y, own, 0.4) + 2 + r.h * 0.5, Q.z);
+      cam.position.set(P.x + (Math.random() - 0.5) * sh, lerp(P.y, own, 0.35) + 6.9 + r.h * 0.55 + (Math.random() - 0.5) * sh, P.z); look.set(Q.x, lerp(Q.y, own, 0.4) + 1.9 + r.h * 0.5, Q.z);
       const base = [58, 66, 74, 60][n - 1]; view.fov = lerp(view.fov || base, base + (k.boost ? 9 : 0), ease(5, dt));
     }
     cam.fov = view.fov; cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); S.world.cull(cam.position, (n > 2 ? 0.85 : 1) * (quality > 1 ? 0.65 : 1));
@@ -183,22 +190,6 @@ export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
   // ----- Informations à l'écran -----
   const NAMES = Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v[0]])), ROLL = Object.values(NAMES);
   const set = (el, v) => { if (el && el.dataset.v !== String(v)) { el.dataset.v = v; return true; } };
-  function danger(k) {
-    if (race.t < 0 || k.h > 0 || k.safe || k.v < 8) return '';
-    let nearest = Math.min(46, k.v * 1.15), warning = '';
-    function check(o, x, name) {
-      const d = ((o.s - k.s) % L + L) % L;
-      if (d > 2 && d < nearest && Math.abs(x - k.x) < 2.7) {
-        nearest = d;
-        warning = name + (x > 4 || (x > k.x && x > -4) ? '  ←' : '  →');
-      }
-    }
-    C.barrels.forEach((o,i) => { if (race.barrels[i] <= race.t && !k.boost) check(o,o.x,'Tonneau'); });
-    for (const o of C.slows) check(o,o.x,'Freinage');
-    for (const o of race.bananas) check(o,o.x,'Banane');
-    for (const o of race.beers) check(o,o.x,'Flaque');
-    return warning;
-  }
   function hud() {
     views.forEach((v, i) => {
       const c = cells[i]; if (clock >= (v.nextMap || 0)) { v.nextMap = clock + (n > 2 ? 0.12 : 0.075); drawMap(c.querySelector('canvas'), race, racers, colorOf, v.k?.i); } if (!v.k) return;
@@ -206,7 +197,7 @@ export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
       if (set(b, k.rank)) { b.innerHTML = `${k.rank}<small>${k.rank === 1 ? 'er' : 'e'}</small>`; b.classList.remove('bump'); requestAnimationFrame(() => b.classList.add('bump')); }
       const lap = race.lap(k); if (set(sp, lap)) sp.textContent = lap === race.laps ? 'Dernier tour' : `Tour ${lap} / ${race.laps}`;
       const it = k.roll > 0 ? 'roll' + Math.floor(clock * 14) : k.item || ''; if (set(slot, it + (k.item === 'triple' ? k.count : ''))) { slot.firstChild.textContent = k.roll > 0 ? ROLL[Math.floor(clock * 14) % ROLL.length] : it ? NAMES[it] : ''; slot.dataset.n = k.item === 'triple' && k.count > 1 ? k.count : ''; slot.classList.toggle('full', !!k.item); }
-      const by = racers[k.by]?.name, m = k.done !== null ? `Arrivé ${k.rank}${k.rank === 1 ? 'er' : 'e'} !` : k.away ? 'Téléphone déconnecté : un robot conduit' : k.spin ? (by ? `${by} t’a eu !` : 'Aïe !') : k.star ? 'INVINCIBLE !' : k.slow ? (by ? `Ralenti par ${by}` : 'Ralenti…') : race.missiles.some(o => o.foe === k.i) ? 'Un bouchon te poursuit !' : danger(k);
+      const by = racers[k.by]?.name, m = k.done !== null ? `Arrivé ${k.rank}${k.rank === 1 ? 'er' : 'e'} !` : k.away ? 'Téléphone déconnecté : un robot conduit' : k.spin ? (by ? `${by} t’a eu !` : 'Aïe !') : k.star ? 'INVINCIBLE !' : k.slow ? (by ? `Ralenti par ${by}` : 'Ralenti…') : race.missiles.some(o => o.foe === k.i) ? 'Un bouchon te poursuit !' : '';
       if (set(msg, m)) msg.textContent = m;
       const dr = c.querySelector('.drift'), hot = k.slide && k.pts > 2, dv = hot ? `+${Math.round(k.pts)}` : v.flash && clock < v.flash.t ? v.flash.v : ''; if (set(dr, dv)) dr.textContent = dv; dr.classList.toggle('hot', hot); dr.dataset.n = Math.floor(k.charge); dr.classList.toggle('bad', !hot && v.flash?.bad === true); const sty = c.querySelector('.style'); if (set(sty, k.style)) sty.textContent = k.style ? `Dérapage ${k.style}` : ''; c.classList.toggle('done', k.done !== null);
     });
@@ -221,7 +212,7 @@ export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
     if (out.length || now > sendAt) { sendAt = now + 2000; on.dash(out, race.results()); }
   }
   function react(e) {
-    const view = views.find(v => v.k && v.k.i === e.k); if (view && e.type === 'drift') view.flash = { v: `Dérapage +${e.v}`, t: clock + 1.3 }; if (view && e.type === 'tow') view.flash = { v: 'Aspiration !', t: clock + 1.1 }; if (view && e.type === 'lost') view.flash = { v: 'Perdu !', t: clock + 1.1, bad: true }; if (view && ['hit', 'bump', 'crash', 'land'].includes(e.type)) view.shake = Math.max(view.shake, { hit: 1, crash: 0.8, bump: 0.5, land: 0.35 }[e.type]);
+    const view = views.find(v => v.k && v.k.i === e.k); if (view && e.type === 'drift') view.flash = { v: `Dérapage +${e.v}`, t: clock + 1.3 }; if (view && e.type === 'tow') view.flash = { v: 'Aspiration !', t: clock + 1.1 }; if (view && e.type === 'lost') view.flash = { v: 'Perdu !', t: clock + 1.1, bad: true }; if (view && ['hit', 'bump', 'crash', 'land', 'slip'].includes(e.type)) view.shake = Math.max(view.shake, { hit: 1, crash: 0.8, bump: 0.5, land: 0.35, slip: 0.3 }[e.type]);
     if (S) {
       const at = (s, x, y) => C.pos(s, x, y, Q), w = e.k !== null && e.k !== undefined ? rigs[e.k]?.w : null;
       if (e.type === 'boom') { at(e.s, e.x, 1); const b = e.big ? 1.5 : 1; S.puff(Q.x, Q.y, Q.z, { c: e.big ? '#f2e27a' : '#ff8b3a', n: 26 * b, s: 2.6 * b, life: 0.5, v: 8 * b, up: 9, a: 0.95, grow: 3 }); S.puff(Q.x, Q.y, Q.z, { c: '#ffe08a', n: 14, s: 1.8, life: 0.32, v: 10, up: 8, a: 1 }); S.puff(Q.x, Q.y, Q.z, { c: e.big ? '#dcecf2' : '#5b5650', n: 16, s: 2.8, life: 1.2, v: 4, up: 6, a: 0.5, grow: 4 }); }
@@ -244,12 +235,7 @@ export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
     if (now > hudAt) { hudAt = now + 50; hud(); tell(now); }
     on.engine?.(race.t < -3.6 ? [] : people);
     // Si le PC peine, on baisse un peu la finesse de l'image plutôt que la fluidité.
-    if (++seenFrames > 30 && !document.hidden && real < 0.25) {
-      slow = clamp(slow + (real > 0.024 ? 1 : -0.7), 0, 32);
-      stable = real < 0.019 ? stable + real : Math.max(0, stable - 0.12);
-      if (slow >= 22 && quality < LEVELS.length - 1) { quality++; stable = slow = 0; }
-      else if (quality && stable > 9) { quality--; stable = slow = 0; }
-    }
+    quality = fine.tick(real);
     if (race.over && !ended) { ended = true; on.end(race.results()); }
   }
   raf = requestAnimationFrame(t => { last = t; frame(t); });

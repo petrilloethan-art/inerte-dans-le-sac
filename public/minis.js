@@ -214,37 +214,6 @@ const GAMES = {
     };
   },
 
-  simon({ W, H, rnd, score, over, burst }) {
-    const C = ['#ff5d52', '#3f8cff', '#ffd23f', '#5ed16a'], S = (W - 48) / 2, top = H / 2 - S - 2;
-    const pads = [0, 1, 2, 3].map(i => [18 + (i % 2) * (S + 12), top + (i >> 1) * (S + 12)]);
-    let seq = [], pos = 0, mode = 'show', t = -0.5, lit = -1, glow = 0, end = 0;
-    const add = () => { seq.push(Math.floor(rnd() * 4)); mode = 'show'; t = -0.6; pos = 0; };
-    seq.push(Math.floor(rnd() * 4)); add();
-    return {
-      update(dt) {
-        glow = Math.max(0, glow - dt);
-        if (end) { end += dt; if (end > 1) over(); return; }
-        if (mode !== 'show') return;
-        t += dt; const step = Math.max(0.245, 0.51 - seq.length * 0.029), i = Math.floor(t / step);
-        if (t >= 0 && i < seq.length) { if (t % step < step * 0.68) { lit = seq[i]; glow = 0.05; } } else if (i >= seq.length) { mode = 'play'; lit = -1; }
-      },
-      draw(g) {
-        sky(g, W, H, '#17265a', '#0d1433');
-        text(g, end ? 'Raté !' : mode === 'show' ? 'Regarde…' : 'À toi !', W / 2, top - 44, 34, mode === 'show' ? '#b9c4e6' : '#ffd23f');
-        pads.forEach(([x, y], i) => { const on = lit === i && glow > 0; g.globalAlpha = on ? 1 : 0.42; box(g, x - (on ? 4 : 0), y - (on ? 4 : 0), S + (on ? 8 : 0), S + (on ? 8 : 0), 26, C[i], 4); g.globalAlpha = 1; if (on) disc(g, x + S / 2, y + S / 2, S * 0.3, '#fff8', 0); });
-        for (let i = 0; i < seq.length; i++) disc(g, W / 2 + (i - (seq.length - 1) / 2) * Math.min(18, 300 / seq.length), top + S * 2 + 44, 5, i < pos ? '#ffd23f' : '#34457c', 0);
-      },
-      peek: () => ({ next: seq[pos], pads, S, play: mode === 'play' && !end }),
-      down(x, y) {
-        if (mode !== 'play' || end) return;
-        const i = pads.findIndex(([px, py]) => x >= px && x <= px + S && y >= py && y <= py + S); if (i < 0) return;
-        lit = i; glow = 0.22;
-        if (i !== seq[pos]) { end = 0.001; burst(x, y, '#ff5d52'); return; }
-        if (++pos === seq.length) { score(seq.length); burst(x, y, C[i]); add(); }
-      },
-    };
-  },
-
   mole({ W, H, rnd, score, burst, pop }) {
     const cw = W / 3, ch = Math.min(135, (H - 170) / 4), y0 = (H - ch * 4) / 2 + 30, holes = Array.from({ length: 12 }, (_, i) => ({ x: cw * (i % 3 + 0.5), y: y0 + ch * (Math.floor(i / 3) + 0.72), t: -1 }));
     let t = 0, next = 0.4, pts = 0, stun = 0;
@@ -397,41 +366,6 @@ const GAMES = {
     };
   },
 
-  pairs({ W, H, rnd, score, burst, pop }) {
-    const E = ['🍺', '🍕', '🌶️', '🍆', '🍑', '💋', '🔥', '🎲', '🚀', '👑', '🐸', '💀', '🦄', '🌵', '🥨', '🎧'], C = 4, R = 5, w = (W - 50) / C, h = Math.min(w * 1.12, (H - 190) / R), y0 = (H - R * h - 30) / 2 + 24; let cards = [], open = [], wait = 0, n = 0, t = 0, moves = 0;
-    const deal = () => { const p = [...E].map(e => [rnd(), e]).sort((a, b) => a[0] - b[0]).slice(0, C * R / 2).map(q => q[1]); cards = [...p, ...p].map(e => [rnd(), e]).sort((a, b) => a[0] - b[0]).map(q => ({ e: q[1], f: 0, up: false, ok: false })); open = []; }; deal();
-    const spot = i => [16 + (i % C) * (w + 6), y0 + Math.floor(i / C) * (h + 8)];
-    return {
-      update(dt) { t += dt; for (const c of cards) c.f += clamp((c.up || c.ok ? 1 : 0) - c.f, -dt * 6, dt * 6); if (wait > 0 && (wait -= dt) <= 0) { const [a, b] = open; if (a.e === b.e) { a.ok = b.ok = true; score(++n); } else a.up = b.up = false; open = []; if (cards.every(c => c.ok)) { pop('Nouvelle donne !', W / 2, H / 2); deal(); } } },
-      draw(g) { sky(g, W, H, '#1f6a5b', '#0f3a33'); text(g, 'Retrouve les paires', W / 2, y0 - 26, 22); cards.forEach((c, i) => { const [x, y] = spot(i), s = Math.abs(Math.cos(c.f * Math.PI)), face = c.f > 0.5; g.save(); g.globalAlpha = c.ok ? 0.35 : 1; g.translate(x + w / 2, y + h / 2); g.scale(Math.max(0.05, s), 1); box(g, -w / 2, -h / 2, w, h, 11, face ? '#fff6df' : '#ff9f2e'); if (face) text(g, c.e, 0, 2, 40, '#fff', 'center', false); else { box(g, -w / 2 + 9, -h / 2 + 9, w - 18, h - 18, 7, '#ffb95e', 2); text(g, '#', 0, 2, 32, INK, 'center', false); } g.restore(); }); },
-      peek: () => ({ cards, spot, w, h, busy: wait > 0 }),
-      down(x, y) { if (wait > 0) return; const i = cards.findIndex((c, k) => { const [a, b] = spot(k); return x > a && x < a + w && y > b && y < b + h; }), c = cards[i]; if (!c || c.up || c.ok) return; c.up = true; open.push(c); if (open.length === 2) { moves++; wait = open[0].e === open[1].e ? 0.28 : 0.5; if (open[0].e === open[1].e) burst(x, y, '#ffd23f'); } },
-    };
-  },
-
-  // ----- Le videur : glisser à droite pour laisser entrer, à gauche pour virer -----
-  bouncer({ W, H, rnd, score, burst, pop }) {
-    const HATS = ['rien', 'casquette', 'bonnet', 'couronne'], TOPS = [['rouge', '#ff5d52'], ['bleu', '#3f8cff'], ['vert', '#5ed16a'], ['jaune', '#ffd23f']], SK = ['#ffe0c7', '#dfa06f', '#8a5330'];
-    const RULES = [['Pas de casquette', p => p.hat !== 1], ['Pas de lunettes', p => !p.glasses], ['Pas de haut rouge', p => p.top !== 0], ['Moustachus seulement', p => p.tache], ['Haut bleu ou vert seulement', p => p.top === 1 || p.top === 2], ['Pas de moustache', p => !p.tache], ['Pas de bonnet ni couronne', p => p.hat < 2], ['Lunettes obligatoires', p => p.glasses], ['Pas de haut jaune', p => p.top !== 3]];
-    const pickRules = k => { for (let z = 0; z < 99; z++) { const l = []; while (l.length < k) { const r = Math.floor(rnd() * RULES.length); if (!l.includes(r)) l.push(r); } let yes = 0; for (let h = 0; h < 4; h++) for (let t = 0; t < 4; t++) for (const g of [0, 1]) for (const m of [0, 1]) if (l.every(r => RULES[r][1]({ hat: h, top: t, glasses: !!g, tache: !!m }))) yes++; if (yes > 7 && yes < 50) return l; } return [0]; };
-    let rule = pickRules(1), left = 5, n = 0, t = 0, dx = 0, from = null, fly = null, stun = 0, combo = 0; const make = () => { let p, k = 0; const want = rnd() < 0.5; do { p = { hat: Math.floor(rnd() * 4), top: Math.floor(rnd() * 4), glasses: rnd() < 0.45, tache: rnd() < 0.45, skin: Math.floor(rnd() * 3), in: 0 }; } while (rule.every(r => RULES[r][1](p)) !== want && ++k < 30); return p; }; let who = make();
-    const judge = d => { if (fly || stun) return; const ok = rule.every(r => RULES[r][1](who)) === (d > 0); fly = { d, x: dx, ok }; if (ok) { combo++; n += combo > 0 && combo % 5 === 0 ? 2 : 1; score(n); if (combo % 5 === 0) pop('Série ! +2', W / 2, H * 0.3); burst(W / 2 + d * 90, H * 0.5, '#5ed16a'); } else { combo = 0; stun = 1.2; n = Math.max(0, n - 1); score(n, true); } };
-    const person = (g, p, x, y, r) => {
-      g.save(); g.translate(x, y); g.rotate(r); box(g, -62, 44, 124, 130, 34, TOPS[p.top][1], 4); disc(g, 0, 0, 56, SK[p.skin], 4); for (const e of [-1, 1]) { disc(g, e * 55, 4, 9, SK[p.skin], 3); disc(g, e * 20, -6, 6, INK, 0); } g.lineWidth = 4; g.strokeStyle = INK; g.beginPath(); g.arc(0, 18, 14, 0.3, 2.84); g.stroke();
-      if (p.glasses) { box(g, -42, -20, 36, 26, 8, '#1a1230', 3); box(g, 6, -20, 36, 26, 8, '#1a1230', 3); g.fillStyle = INK; g.fillRect(-8, -12, 16, 5); } if (p.tache) { poly(g, [[0, 12], [-30, 22], [-24, 8], [0, 6], [24, 8], [30, 22]], '#4a2c1c', 3); }
-      if (p.hat === 1) { box(g, -54, -58, 108, 36, 18, '#22b8a6', 4); box(g, 10, -34, 72, 13, 6, '#22b8a6', 4); } if (p.hat === 2) { box(g, -54, -70, 108, 46, 22, '#8a63f0', 4); box(g, -60, -38, 120, 18, 8, '#fff6df', 4); disc(g, 0, -76, 12, '#fff6df', 4); } if (p.hat === 3) poly(g, [[-46, -36], [-54, -82], [-24, -58], [0, -90], [24, -58], [54, -82], [46, -36]], '#ffd23f', 4); g.restore();
-    };
-    return {
-      update(dt) { t += dt; stun = Math.max(0, stun - dt); who.in = Math.min(1, who.in + dt * 6); if (!from && !fly) dx *= 1 - Math.min(1, dt * 14); if (fly) { fly.x += fly.d * 1500 * dt; if (Math.abs(fly.x) > W) { fly = null; dx = 0; if (--left <= 0) { rule = pickRules(2); left = 5 + Math.floor(rnd() * 3); pop('Nouvelles règles !', W / 2, H * 0.32); } who = make(); } } },
-      draw(g) {
-        sky(g, W, H, '#2a1440', '#0f0a1e'); for (let i = 0; i < 3; i++) { g.globalAlpha = 0.14; poly(g, [[W * (0.2 + i * 0.3), 0], [W * (0.1 + i * 0.3) + Math.sin(t + i) * 60, H], [W * (0.36 + i * 0.3) + Math.sin(t + i) * 60, H]], ['#ff7ac2', '#3f8cff', '#ffd23f'][i], 0); g.globalAlpha = 1; }
-        box(g, 16, 66, W - 32, rule.length > 1 ? 84 : 58, 14, '#fff6df', 4); rule.forEach((r, i) => text(g, RULES[r][0], W / 2, 96 + i * 32, RULES[r][0].length > 22 ? 21 : 25, INK, 'center', false, W - 56)); const x = fly ? fly.x : dx; person(g, who, W / 2 + x, H * 0.46 - (1 - who.in) * 60, x / 700);
-        const a = clamp(Math.abs(x) / 70, 0, 1); if (a > 0.05) { g.globalAlpha = a; text(g, x > 0 ? 'ENTRE' : 'DÉGAGE', W / 2 + Math.sign(x) * 60, H * 0.27, 40, x > 0 ? '#5ed16a' : '#ff5d52'); g.globalAlpha = 1; } text(g, '◀ Dégage', 74, H - 60, 24, '#ff8a80'); text(g, 'Entre ▶', W - 70, H - 60, 24, '#7fe08a'); if (stun) text(g, 'Mauvais choix !', W / 2, H * 0.78, 28, '#ffd23f');
-      },
-      peek: () => ({ good: rule.every(r => RULES[r][1](who)), ready: !fly && !stun }), down(x) { from = x; }, move(x) { if (from !== null && !fly) dx = x - from; }, up() { if (from !== null && Math.abs(dx) > 55) judge(Math.sign(dx)); from = null; }, judge,
-    };
-  },
-
   hoops({ W, H, rnd, score, burst, pop }) {
     const BX = W / 2, BY = H - 120; let ball = null, hx = W / 2, hy = H * 0.3, hv = 0, n = 0, t = 0, from = null, trail = [], combo = 0, aim = null; const reset = () => { ball = { x: BX, y: BY, vx: 0, vy: 0, on: false, s: 1, a: 0, t: 0 }; }; reset();
     return {
@@ -450,41 +384,7 @@ const GAMES = {
     };
   },
 
-  stroop: ctx => choices(ctx, rnd => {
-    const N = [['ROUGE', '#ff5d52'], ['BLEU', '#3f8cff'], ['VERT', '#5ed16a'], ['JAUNE', '#ffd23f']], w = Math.floor(rnd() * 4), c = rnd() < 0.2 ? w : (w + 1 + Math.floor(rnd() * 3)) % 4;
-    const word = rnd() < 0.4, mix = N.map((n, i) => [rnd(), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-    return { title: word ? 'Quel MOT est écrit ?' : 'Quelle COULEUR vois-tu ?', hue: word ? '#ffd23f' : '#7fdccf', big: N[w][0], color: N[c][1], opts: mix.map(i => N[i][0]), good: mix.indexOf(word ? w : c) };
-  }),
-  calc: ctx => choices(ctx, (rnd, n) => {
-    const r = (a, b) => a + Math.floor(rnd() * (b - a + 1)), k = Math.floor(rnd() * 3), top = Math.min(90, 14 + n * 4);
-    let a = r(3, top), b = r(2, top), s, v;
-    if (k === 0) { s = `${a} + ${b}`; v = a + b; } else if (k === 1) { if (a < b) [a, b] = [b, a]; s = `${a} − ${b}`; v = a - b; } else { a = r(2, n < 4 ? 6 : 12); b = r(2, 7 + Math.min(5, n >> 2)); s = `${a} × ${b}`; v = a * b; }
-    if (n > 5 && rnd() < 0.38) { const c = r(2, 19); if (rnd() < 0.5 && v > c) { s += ` − ${c}`; v -= c; } else { s += ` + ${c}`; v += c; } }
-    const set = new Set([v]); while (set.size < 4) { const x = v + [-10, -3, -2, -1, 1, 2, 3, 10][Math.floor(rnd() * 8)]; if (x >= 0) set.add(x); }
-    const opts = [...set].map(x => [rnd(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
-    return { title: 'Le plus de calculs possible', big: s, color: '#fff6df', opts: opts.map(String), good: opts.indexOf(v) };
-  }),
 };
-// Base commune aux jeux « 4 réponses en rafale »
-function choices({ W, H, rnd, score, burst }, make) {
-  const bw = (W - 44) / 2, bh = Math.min(110, H * 0.15), y0 = H - bh * 2 - 50, B = ['#ff8a80', '#ffd97a', '#7fdccf', '#a9c9ff'];
-  let n = 0, pts = 0, q = make(rnd, 0), stun = 0, bounce = 0;
-  return {
-    update(dt) { stun = Math.max(0, stun - dt); bounce = Math.max(0, bounce - dt * 5); },
-    draw(g) {
-      sky(g, W, H, '#29407f', '#0d1433');
-      text(g, q.title, W / 2, H * 0.19, q.hue ? 28 : 20, q.hue || '#b9c4e6'); text(g, q.big, W / 2, H * 0.37, (q.big.length > 8 ? 48 : 62) * (1 + bounce * 0.25), q.color);
-      if (stun) text(g, 'Raté, attends…', W / 2, H * 0.5, 24, '#ff8a80');
-      q.opts.forEach((o, i) => { const x = 16 + (i % 2) * (bw + 12), y = y0 + (i >> 1) * (bh + 14); g.globalAlpha = stun ? 0.4 : 1; g.fillStyle = INK; g.beginPath(); g.roundRect(x, y + 6, bw, bh, 18); g.fill(); box(g, x, y, bw, bh, 18, B[i]); text(g, o, x + bw / 2, y + bh / 2, 30, INK, 'center', false, bw - 18); g.globalAlpha = 1; });
-    },
-    down(x, y) {
-      if (stun || y < y0 || y > y0 + bh * 2 + 14) return;
-      const i = (x > W / 2 ? 1 : 0) + (y > y0 + bh + 7 ? 2 : 0);
-      if (i === q.good) { score(++pts); bounce = 1; burst(x, y, '#ffd23f'); q = make(rnd, ++n); } else { stun = 1.4; }
-    },
-  };
-}
-
 // ---------- Moteur ----------
 function create(type, W, H, seed, on) {
   let fx = [], pops = [], total = 0, done = false;

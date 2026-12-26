@@ -23,8 +23,8 @@ const until = async (f, what, ms = 40000) => { const end = Date.now() + ms; whil
     return { tv, me, code };
   };
   const [a] = await Promise.all([
-    run([['kart', 9, 1], ['reflex', 3, 0], ['bomb', 5, 1], ['chrono', 3, 2]]), run([['dino', 5, 0], ['snake', 4, 1], ['brick', 4, 1], ['rocket', 5, 2], ['tap', 4, 1]]), run([['stack', 5, 1], ['catch', 4, 1], ['drunk', 4, 2], ['simon', 5, 1], ['fruit', 5, 1]]),
-    run([['mole', 5, 1], ['jump', 4, 1], ['pairs', 4, 1], ['stroop', 5, 1], ['calc', 5, 2]]), run([['penalty', 1, 2], ['bouncer', 4, 1], ['hoops', 4, 1], ['rps', 4, 1]]), run([['four', 1, 2], ['draw', 1, 1], ['tug', 1, 1], ['pong', 2, 1]]),
+    run([['kart', 9, 1], ['reflex', 3, 0], ['bomb', 5, 1], ['chrono', 3, 2]]), run([['dino', 5, 0], ['snake', 4, 1], ['brick', 4, 1], ['rocket', 5, 2], ['tap', 4, 1]]), run([['stack', 5, 1], ['catch', 4, 1], ['drunk', 4, 2], ['fruit', 5, 1]]),
+    run([['mole', 5, 1], ['jump', 4, 1], ['kart', 4, 0]]), run([['penalty', 1, 2], ['hoops', 4, 1], ['rps', 4, 1]]), run([['draw', 1, 1], ['tug', 1, 1], ['pong', 2, 1]]),
     run([['sumo', 7, 1], ['light', 9, 1], ['tron', 5, 2], ['heli', 5, 1], ['hill', 6, 1]]), run([['zombie', 7, 1], ['derby', 5, 1], ['fall', 7, 2], ['ice', 7, 1]]), run([['lava', 7, 1], ['foot', 5, 1], ['snakes', 7, 1], ['archer', 5, 1]])]);
   // Douze amis dans une arène : dix jouent, deux parient ; la manette arrive jusqu'à la TV.
   const big = client({ t: 'tv', key: 'gros'.repeat(8) }); await until(() => big.last.welcome, 'TV à douze'); const crew = Array.from({ length: 12 }, (_, i) => client({ t: 'join', code: big.last.welcome.code, name: 'Pote' + i })); await until(() => big.last.state?.players.length === 12, 'douze');
@@ -43,5 +43,5 @@ const until = async (f, what, ms = 40000) => { const end = Date.now() + ms; whil
   assert.equal(a.tv.last.state.players.length, 2, 'sans robots à deux'); assert(a.tv.last.state.duel.fighters.every(f => !f.name.startsWith('🤖')));
   await until(() => a.tv.last.state.phase === 'reveal', 'fin du duel');
   a.tv.send({ t: 'lobby' }); await until(() => a.tv.last.state.phase === 'lobby', 'retour'); assert.equal(a.tv.last.state.players.length, 2);
-  console.log('OK un seul jeu, 40 jeux contre des robots, et sans robots à deux');
+  console.log('OK un seul jeu, 38 jeux contre des robots, et sans robots à deux');
 })().catch(e => { console.error('ÉCHEC', e.message); process.exitCode = 1; }).finally(() => { srv.kill(); process.exit(); });

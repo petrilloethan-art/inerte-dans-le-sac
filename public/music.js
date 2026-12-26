@@ -54,10 +54,7 @@ const AIRS = {
   fruit: ['dembow', 'plock', 'marimba', 'F#m', 120, '1 6 3 7', '4:3 2:3 4 5:3 4:3 2 / 2:3 4:3 2 0:4 r:4 / 7:3 9:3 7 6:3 7:3 4 / 8:3 6:3 8 6:4 4:4'],
   rocket: ['eurodance', 'laser', 'saw', 'F#m', 136, '6 7 1 5', '0:4 4:4 5:3 4:3 2 / 1:4 4:4 3:6 r / 7:6 9 11:4 9:4 / 8:6 7 6:4 4:4'],
   stack: ['jersey', 'plock', 'pizz', 'Cm', 126, '1 6 3 7', '0 r 2 r 4 r 2 4 / 5 r 4 r 2 r 0 r / 7 r 6 7 9 r 7:4 / 6 r 4 6 7 r 4:4'],
-  simon: ['trap', 'cloche', 'vibra', 'Em', 112, '1 6 7 5M', '0:4 4:4 7:4 4:4 / 5:4 2:4 4:8 / 7 4 7 4 9:4 7:4 / 6 4 6 4 8:4 r:4'],
   mole: ['console', 'carre', 'piano', 'Dm', 152, '1 4 7 3', '4:1 3:1 4:1 3:1 4 7 4 2 4:4 / 5:1 4:1 5:1 4:1 3 2 0:4 r:4 / 7:1 8:1 9:1 8:1 7 9 7 5 7:4 / 6:1 7:1 6:1 4:1 3 4 6:4 4:4'],
-  stroop: ['house', 'voix', 'piano', 'Gm', 126, '6 3 7 1', '2:3 4:3 2 5:3 4:3 4 / 4 r 2 r 1:4 r:4 / 9:3 7:3 9 8:3 6:3 8 / 7 r 6 r 4:4 7:4'],
-  calc: ['jersey', 'puce', 'saw', 'Bbm', 138, '1 3 7 6', '0 2 0 4 0 5 4:4 / 0 2 0 4 3 2 0:4 / 7 4 7 9 7 4 8:4 / 7 4 6 8 7:4 4:4'],
   reflex: ['trap', 'carre', 'cloche', 'C#m', 124, '1 1 6 5M', '0:1 0:1 r 0:1 0:1 r 2:4 0:4 / 4:1 4:1 r 4:1 4:1 r 5:4 4:4 / 7 7 r 7 6 4 7:4 / 9 9 r 9 8 7 4:4'],
   tap: ['hard', 'puce', 'saw', 'Fm', 156, '1 6 3 7', '4 4 4:1 4:1 4 7 4 2 4 / 5 5 5:1 5:1 5 4 2 0 2 / 7 7 7:1 7:1 7 9 7 6 7 / 6 6 6:1 6:1 6 4 6 8:4'],
   bomb: ['acide', 'plock', 'pizz', 'Dm', 134, '1 2 1 5M', '0 0 1 0 2 0 1 0 / 4 4 3 4 5 4 1 r / 7 r 7:1 6:1 7 9 7 6:4 / 5 r 5:1 4:1 5 8 7 4:4'],
@@ -66,8 +63,6 @@ const AIRS = {
   catch: ['dembow', 'saw', 'accordeon', 'Am', 124, '4 1 6 7', '3 3 5:1 3:1 5 4:4 2:4 / 2 2 4:1 2:1 4 2:4 0:4 / 7 7 9:1 7:1 9 7:4 5:4 / 6 6 8:1 6:1 8 9:4 r:4'],
   drunk: ['planete', 'sirene', 'ivre', 'Ebm', 104, '1 6 4 7', '4:4 5:1 4:1 2 4:4 0:4 / 3:4 4:1 3:1 1 2:6 r / 7:4 9:1 8:1 7 5:4 7:4 / 8:4 7:1 6:1 4 6:6 r'],
   jump: ['marseille', 'plock', 'boite', 'Bm', 136, '6 3 7 1', '0 2 4 7:4 4 2 4 / 1 3 4 6:4 4 3 1 / 7 9 11 9:4 7 9 7 / 6 8 9 8:4 6 7:4'],
-  pairs: ['house', 'cloche', 'vibra', 'Fm', 118, '1 6 7 3', '2:3 0:3 2 4:3 2:3 4 / 5:3 4:3 2 4:4 r:4 / 9:3 7:3 9 7:4 4:4 / 6:3 4:3 6 7:4 r:4'],
-  bouncer: ['trap', 'saw', 'cuivre', 'F#m', 128, '1 1 6 7', '0 r 0 2 0 r 4 2 / 0 r 0 2 3 2 0:4 / 4 r 7 6 7 r 9:4 / 5 r 4 5 6 r 4:4'],
   hoops: ['jersey', 'laser', 'orgue', 'Am', 130, '6 6 7 1', '5 4 2 4 5:4 4:4 / 4 3 1 3 4:4 r:4 / 9 7 5 7 9:4 11:4 / 8 9 8 6 7:6 r'],
   chrono: ['trap', 'plock', 'pizz', 'Em', 120, '1 6 4 5M', '0 r 4 r 0 r 4 r / 2 r 5 r 3 r 4 r / 7 r 4 7 9 r 7 r / 5 r 3 5 8 r 7 r'],
   // Duels
@@ -75,7 +70,6 @@ const AIRS = {
   tug: ['hard', 'cuivre', 'disto', 'Gm', 132, '1 6 7 1', '0:4 r 0 2:4 4:4 / 5:4 r 4 2:4 0:4 / 7:4 r 7 9:4 7:4 / 6:4 r 6 7:4 4:4'],
   cowboy: ['trap', 'sirene', 'guitare', 'Am', 116, '1 7 6 5M', '0:1 4:1 0:1 4:1 0:4 2 3 4:4 / 0:1 4:1 0:1 4:1 3:4 1:4 r:4 / 7:1 9:1 7:1 9:1 7:4 4 5 7:4 / 5:1 7:1 5:1 7:1 5:4 4:4 1:4'],
   penalty: ['planete', 'laser', 'cuivre', 'Bbm', 128, '6 7 1 1', '4:3 2:3 0 2:4 4:4 / 5:3 3:3 1 3:4 4:4 / 9:3 7:3 5 7:4 9:4 / 8:3 6:3 4 7:4 r:4'],
-  four: ['house', 'plock', 'marimba', 'Cm', 122, '1 4 6 7', '0 2 4 r 2 4 5 r / 3 5 4 r 3 2 0 r / 7 4 7 r 9 7 9 r / 8 6 8 r 7 6 4 r'],
   pong: ['console', 'puce', 'saw', 'Em', 140, '1 6 1 7', '0:1 r:3 4:1 r:3 7:1 r:3 4:1 r:3 / 5:1 r:3 2:1 r:3 4 2 0:4 / 7:1 r:1 4 7:1 r:1 4 9 7 4:4 / 6:1 r:1 4 6:1 r:1 4 8 6 7:4'],
   // Questions
   quiz: ['marseille', 'plock', 'piano', 'Cm', 116, '1 6 3 7', '4:3 4:3 5 4 2 0:4 / 2:3 2:3 3 2 1 0:4 / 7:3 9:3 7 4:4 7:4 / 6:3 8:3 6 4:4 r:4'],
@@ -119,19 +113,17 @@ const THEMES = {
   victoire: ['soleil','ambre','velours','Bm',130,'3 7 1 6',
     '4 5 7:4 6:3 4:1 2:4 / 3:5 r:1 2 1:4 3 4 / 7:5 6:1 4 9:4 7 r / 8:3 7:1 5:4 4:3 2:1 4:4']
 };
+// Place d'origine de chaque morceau : retirer un jeu ne change pas l'arrangement des autres.
+const SLOT = 'lobby sante scores generique podium victoire honte roue jass kart sumo light tron heli hill zombie derby fall ice lava foot snakes archer dino fruit rocket stack simon mole stroop calc reflex tap bomb snake brick catch drunk jump pairs bouncer hoops chrono rps tug cowboy penalty four pong quiz estimate vote never dilemma count bluff author spy dare seven curse draw punch mime'.split(' ');
 function arrange(name) {
   if (THEMES[name]) return THEMES[name];
   const [, , , key, , progression, phrases] = AIRS[name];
-  const index = Object.keys(AIRS).indexOf(name);
+  const index = SLOT.indexOf(name);
   const style = CALM.has(name) ? 'nuit' : FAST.has(name) ? 'virage' : index % 2 ? 'soleil' : 'port';
   const leads = style === 'nuit' ? ['velours','guitare','vibra','ambre'] : ['ambre','guitare','plock','velours','flute'];
   const tempo = {nuit:96,virage:130,port:116,soleil:110}[style] + index % 13 + (name === 'honte' || name === 'jass' ? -12 : 0);
   return [style,leads[(index + Math.floor(index / 13)) % leads.length], 'velours',key,tempo,progression,phrases];
 }
-
-
-
-
 
 function compile(name, arcade = false) {
   if (!AIRS[name]) return null; const [style, inst, color, key, bpm, prog, text] = arcade ? AIRS[name] : arrange(name), st = arcade ? STYLES[style] : SUD[style], k = /^([A-G][#b]?)([mh])$/.exec(key); if (!st || !k) throw new Error(name + ' : rythme ou tonalité');
@@ -185,7 +177,7 @@ function compile(name, arcade = false) {
   return { bpm, style, st, steps, L, inst, color, vol: LEVEL[name]?.[0] ?? 1, mel: LEVEL[name]?.[1] ?? 1, dt: 60 / bpm / 4 };
 }
 // Réglages mesurés, [volume du morceau, force de la mélodie] : aucun ne sort plus fort qu'un autre et l'air s'entend toujours
-const LEVEL = { sante: [0.97, 2.19], scores: [0.86, 1.58], lobby: [0.96, 1.33], generique: [1.03, 2], victoire: [1, 2.05], podium: [1.05, 1.64], honte: [1.08, 1.3], jass: [1.04, 1.97], roue: [0.93, 4.42], light: [0.93, 1.76], sumo: [1.22, 1.89], kart: [0.95, 1.51], heli: [0.99, 1.72], tron: [1.01, 2.29], hill: [0.95, 1.82], zombie: [0.89, 1.19], fall: [1.12, 4.27], derby: [1.08, 1.53], ice: [0.97, 1.43], foot: [0.95, 1.84], lava: [0.94, 1.45], dino: [1.19, 4.27], archer: [0.75, 2.79], snakes: [0.79, 1.5], stack: [1.01, 2.19], fruit: [0.88, 2.45], rocket: [1, 2.11], simon: [0.96, 1.72], mole: [1.11, 1.26], stroop: [1.09, 1.53], reflex: [1.05, 1.32], calc: [0.99, 4.22], snake: [1.16, 4.07], bomb: [1.01, 2.14], tap: [1.08, 4.52], brick: [1.32, 1.12], catch: [0.9, 1.48], drunk: [1.01, 1.04], pairs: [1.11, 1.68], bouncer: [0.87, 1.76], jump: [0.88, 2.14], chrono: [1.03, 2.34], rps: [0.97, 1.51], hoops: [0.89, 2.24], cowboy: [0.93, 1.11], tug: [1.11, 1.78], penalty: [0.95, 2.14], pong: [1.21, 4.22], four: [1.15, 1.86], quiz: [1.05, 2.19], estimate: [0.93, 1.89], never: [0.92, 1.62], vote: [0.99, 1.97], bluff: [0.86, 2.42], count: [0.88, 1.33], dilemma: [1.08, 1.33], spy: [1.11, 1.02], dare: [1.01, 1.55], author: [1.19, 1.22], draw: [0.9, 1.7], curse: [0.97, 1.24], seven: [1.04, 4.57], mime: [1, 1.04], punch: [0.83, 1.64] };
+const LEVEL = { sante: [0.97, 2.19], scores: [0.86, 1.58], lobby: [0.96, 1.33], generique: [1.03, 2], victoire: [1, 2.05], podium: [1.05, 1.64], honte: [1.08, 1.3], jass: [1.04, 1.97], roue: [0.93, 4.42], light: [0.93, 1.76], sumo: [1.22, 1.89], kart: [0.95, 1.51], heli: [0.99, 1.72], tron: [1.01, 2.29], hill: [0.95, 1.82], zombie: [0.89, 1.19], fall: [1.12, 4.27], derby: [1.08, 1.53], ice: [0.97, 1.43], foot: [0.95, 1.84], lava: [0.94, 1.45], dino: [1.19, 4.27], archer: [0.75, 2.79], snakes: [0.79, 1.5], stack: [1.01, 2.19], fruit: [0.88, 2.45], rocket: [1, 2.11], mole: [1.11, 1.26], reflex: [1.05, 1.32], snake: [1.16, 4.07], bomb: [1.01, 2.14], tap: [1.08, 4.52], brick: [1.32, 1.12], catch: [0.9, 1.48], drunk: [1.01, 1.04], jump: [0.88, 2.14], chrono: [1.03, 2.34], rps: [0.97, 1.51], hoops: [0.89, 2.24], cowboy: [0.93, 1.11], tug: [1.11, 1.78], penalty: [0.95, 2.14], pong: [1.21, 4.22], quiz: [1.05, 2.19], estimate: [0.93, 1.89], never: [0.92, 1.62], vote: [0.99, 1.97], bluff: [0.86, 2.42], count: [0.88, 1.33], dilemma: [1.08, 1.33], spy: [1.11, 1.02], dare: [1.01, 1.55], author: [1.19, 1.22], draw: [0.9, 1.7], curse: [0.97, 1.24], seven: [1.04, 4.57], mime: [1, 1.04], punch: [0.83, 1.64] };
 const cache = new Map();
 function song(n, arcade = false) {
   const key = n + '/' + arcade;

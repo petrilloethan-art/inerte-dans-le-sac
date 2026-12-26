@@ -19,6 +19,9 @@ for (let i = 0; i < Math.min(19, n); i++) {
       clearInterval(taps); if (mine) { let a = 0, x = 500, y = 500; taps = setInterval(() => { const s = [Math.floor(a / 25) % 9, 12, x, y]; for (let q = 0; q < 6; q++) { a++; x = 500 + Math.cos(a / 6) * (120 + a); y = 480 + Math.sin(a / 6) * (90 + a * 0.8); if (a > 320) a = 0; s.push(Math.round(x), Math.round(y)); } send({ t: 'ink', s }); }, 90); }
       else taps = setInterval(() => { if (Math.random() < 0.25) answer(pickOne(['une licorne', 'un kebab', 'mon ex', 'une patate', 'le Cervin', 'un slip', 'aucune idée', 'une vache', 'ta mère']), 0); }, 1500); return true;
     }
+    if (st.stage === 'pairWrite') { answer(pickOne([['blonde', 'brune'], ['riche et chiante', 'drôle et fauchée'], ['à Zermatt', 'à Verbier'], ['muette', 'sourde'], ['ta prof de sport', 'ta boulangère'], ['plus jamais de fromage', 'plus jamais de bière'], ['avec un tracteur', 'sans permis']]), 2000 + Math.random() * 6000); return true; }
+    if (st.stage === 'pairVote') { answer({ n: st.n, choice: Math.round(Math.random()) }, 800 + Math.random() * 4000); return true; }
+    if (st.stage === 'pairResult') return true;
     if (st.stage === 'act') { if (mine) answer(Math.random() < 0.7 ? 1 : 0, 3500 + Math.random() * 3000); return true; }
     if (st.stage === 'versus') { if (st.mine < 0) answer(Math.floor(Math.random() * st.duel.length), 2000 + Math.random() * 5000); return true; }
     if (st.stage === 'hot') { if (st.holder === m.me.id && m.options?.length) answer(pickOne(m.options).id, 1400 + Math.random() * 2000); return true; }
@@ -33,7 +36,6 @@ for (let i = 0; i < Math.min(19, n); i++) {
     if (m.phase === 'bet' && m.duel && m.duel.side < 0 && m.duel.bet === null) setTimeout(() => ws.send(JSON.stringify({ t: 'bet', v: Math.random() < 0.6 ? 0 : 1 })), 1000 + Math.random() * 5000);
     if (m.phase === 'play' && m.duel) {
       const { side, d } = m.duel, k = d.stage + d.n; if (side < 0 || k === seen) return; seen = k; clearInterval(taps);
-      if (d.stage === 'turn') { if (d.turn === side) answer(pickOne([0, 1, 2, 3, 4, 5, 6].filter(c => d.board[c] < 0)), 900 + Math.random() * 1500); return; }
       if (d.stage === 'pick') answer(Math.floor(Math.random() * 3), 1000 + Math.random() * 2500);
       if (d.stage === 'go') { const v = 230 + Math.random() * 250; answer(v, v); }
       if (d.stage === 'live') { let c = 0; taps = setInterval(() => answer(m.round.game === 'pong' ? Math.random() : c += Math.floor(Math.random() * 3), 0), m.round.game === 'pong' ? 500 : 150); }

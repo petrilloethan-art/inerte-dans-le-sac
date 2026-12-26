@@ -82,7 +82,7 @@ function wardrobe(done) {
   $('.tabs [aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' });
   $('.tabs').onclick = e => { const b = e.target.closest('button'); if (b) { part = b.dataset.p; wardrobe(done); } };
   $('.swatches').onclick = e => { const b = e.target.closest('button'); if (b) redo(() => { l[p.color] = +b.dataset.c; }); };
-  $('.models').onclick = e => { const b = e.target.closest('button'); if (b) redo(() => { l[p.id] = +b.dataset.o; }); };
+  $('.models').onclick = e => { const b = e.target.closest('button'); if (b) redo(() => { l[p.id] = +b.dataset.o; if(p.id==='top'&&l.top===7)Object.assign(l,{pants:6,shoes:1,shoesC:9,hat:9,held:0}); }); };
   $('#rand').onclick = () => redo(() => { profile.look = randomLook(); });
   $('#ok').onclick = () => { garage?.stop(); garage = null; store.set('profile', profile); done(); };
 }
@@ -175,7 +175,7 @@ function render() {
   else if (s.phase === 'end') {
     const f = s.finale, last = f?.last === me.id, w = me.rank === 1;
     if (f?.step === 'podium') center('Roulement de tambour…', 'Regarde la TV !', next);
-    else if (f?.step === 'shame') { center(last ? 'C’est toi, le dernier' : 'Le dernier va payer', last ? 'Ton gage arrive sur la TV. Courage.' : 'Regarde la TV et savoure.', `<div class="hero">${body(last ? { ...me.look, hat: 0 } : me.look)}</div>${next}`); if (last) buzz([400, 100, 400]); }
+    else if (f?.step === 'shame') { center(last ? 'Prix du bon perdant' : 'La cuillère en bois', last ? 'Ton gage arrive sur la TV. Courage.' : 'Applaudis le bon perdant !', `<div class="hero">${body(last ? { ...me.look, hat: 0 } : me.look)}</div>${next}`); if (last) buzz([400, 100, 400]); }
     else {
       center(w ? 'Victoire !' : `Tu finis ${me.rank}e`, `${nf(me.score)} points${me.sips ? `, ${sipText(me.sips)}` : ''}${last ? `. Ton gage : ${esc(f.gages[f.i])}` : ''}`, `<div class="hero ${w ? 'win' : ''}">${body(me.look)}</div>${s.quick && s.chef ? '<button class="main" id="again">Encore une</button><button class="ghost" id="other">Changer de jeu</button>' : s.chef ? '<button class="main" id="back">Retour au salon</button>' : ''}`);
       if ($('#again')) { $('#again').onclick = () => net.send({ t: 'quick', ...s.quick }); $('#other').onclick = () => { panel = 'quick'; net.send({ t: 'lobby' }); }; }
@@ -225,10 +225,6 @@ function renderDuel(s, top, center) {
     if (mine !== null) return center('C’est joué', `On attend ${esc(foe.name)}.`, sc);
     app.innerHTML = `${top}${sc}<p class="q">${game === 'rps' ? 'Choisis en secret' : shooter ? 'Tu tires : où ça ?' : 'Tu gardes le but : où plonges-tu ?'}</p><div class="picks">${label.map((l, i) => `<button data-v="${i}" class="c${[0, 1, 2][i]}"><i>${game === 'rps' ? HANDS[i] : ['⬅️', '⬆️', '➡️'][i]}</i>${l}</button>`).join('')}</div>`;
     $('.picks').onclick = e => { const b = e.target.closest('button'); if (b) { answer(+b.dataset.v); buzz(30); } };
-  } else if (game === 'four') {
-    const me4 = d.turn === side && d.stage === 'turn'; if (d.stage === 'show') return center(d.info.win === null ? 'Match nul' : d.info.win === side ? 'Quatre à la suite !' : 'Perdu…', '');
-    app.innerHTML = `${top}<p class="q">${me4 ? 'À toi : choisis une colonne' : `${esc(foe.name)} réfléchit…`}</p><div class="four-pad ${me4 ? '' : 'wait'}">${[0, 1, 2, 3, 4, 5, 6].map(c => `<button data-v="${c}" ${me4 && d.board[c] < 0 ? '' : 'disabled'}>${[0, 1, 2, 3, 4, 5].map(q => { const v = d.board[q * 7 + c]; return `<i class="${v < 0 ? '' : 'p' + v}"></i>`; }).join('')}</button>`).join('')}</div>`; if (me4) buzz(40);
-    $('.four-pad').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { answer(+b.dataset.v); buzz(30); } };
   } else if (game === 'draw') {
     if (d.stage === 'show') return center(d.info.win === null ? 'Égalité' : d.info.win === side ? 'Touché !' : 'Tu es touché…', d.info.early ? (d.info.win === side ? `${esc(foe.name)} a tiré trop tôt.` : 'Tu as tiré trop tôt.') : mine !== null ? `${mine} ms` : '', sc);
     const go = d.stage === 'go';
@@ -356,6 +352,18 @@ function renderStage(s, top, center) {
   const show = html => { app.innerHTML = top + html; };
   const people = head => { show(`${head}<div class="voters">${(s.options || []).map(o => `<button data-id="${esc(o.id)}">${face(o.look)}<span>${esc(o.name)}</span></button>`).join('')}</div>`); $('.voters').onclick = e => { const b = e.target.closest('button'); if (b) { answer(b.dataset.id); buzz(30); } }; };
   const choose = (head, list) => { show(`${head}<div class="answers n${list.length}">${list.map(([v, l, c], i) => `<button class="c${c ?? i % 4}" data-v='${JSON.stringify(v)}' ${v === st.mine ? 'disabled' : ''}><span>${esc(l)}${v === st.mine ? ' (ton bluff)' : ''}</span></button>`).join('')}</div>`); $('.answers').onclick = e => { const b = e.target.closest('button'); if (b) { answer(JSON.parse(b.dataset.v)); buzz(30); } }; };
+  if(k==='pairResult') return center(st.votes.join(' – '), st.perfect?'Équilibre parfait !':st.votes[0]+st.votes[1]<3?'Pas assez de votes':'+'+st.points+' pts pour la proposition');
+  if(k==='pairWrite' || k==='pairVote'){
+    if(me.done)return center(k==='pairWrite'?'Proposition envoyée':'Vote enregistré','Regarde la TV.');
+    if(k==='pairWrite'){
+      show(`<form class="pairForm"><p class="q">${esc(r.q)}…</p><label>A<input maxlength="48" required autocomplete="off" placeholder="Premier choix"></label><label>ou B<input maxlength="48" required autocomplete="off" placeholder="Deuxième choix"></label><button class="main">Envoyer mes choix</button><p class="hint"></p></form>`);
+      $('.pairForm').onsubmit=e=>{ e.preventDefault(); const options=[...e.target.querySelectorAll('input')].map(i=>i.value.trim().replace(/\s+/g,' '));
+        if(!options.every(Boolean)||!options[0].localeCompare(options[1],'fr',{sensitivity:'base'})){e.target.querySelector('.hint').textContent='Écris deux choix différents.';return;}
+        answer(options);
+      };return;
+    }
+    return choose(`<p>Proposition ${st.n+1} / ${st.of}</p><p class="q">${esc(r.q)}…</p>`,st.options.map((label,choice)=>[{n:st.n,choice},label,choice]));
+  }
   if (k === 'talk') {
     show(`<div class="center"><p>Ton mot secret</p><h1 class="secret">${esc(st.word)}</h1><p>Chacun son tour, dis un indice à voix haute. Si ton mot semble différent, c’est peut-être toi l’imposteur…</p>${me.done ? '<p class="hint">Vote demandé. On attend la majorité.</p>' : '<button class="ghost" id="go">On peut voter</button>'}</div>`);
     if ($('#go')) $('#go').onclick = () => answer(1);

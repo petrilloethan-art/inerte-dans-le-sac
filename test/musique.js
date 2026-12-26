@@ -14,5 +14,5 @@ assert(close[0] < 0.6, `airs trop proches : ${close[1]}`);
 // Toutes les épreuves du serveur ont leur morceau
 const src = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '../lib/arenes.js'), 'utf8'), minis = [...src.matchAll(/\{ id: '([a-z]+)', name:/g)].map(m => m[1]), { cats, spicy } = require('../lib/content'), { DUELS } = require('../lib/duel');
 const types = new Set([...minis, ...Object.values(cats).flatMap(c => c.items.map(i => i.type)), ...spicy.flat().map(i => i.type), ...DUELS.map(d => (d.id === 'draw' ? 'cowboy' : d.id)), 'estimate', 'lobby', 'scores', 'sante', 'roue', 'podium', 'victoire', 'honte', 'generique']);
-for (const t of types) assert(Music.names.includes(t), 'sans musique : ' + t); assert(minis.length >= 34);
+for (const t of types) assert(Music.names.includes(t==='split'?'dilemma':t), 'sans musique : ' + t); assert(minis.length >= 28);
 console.log(`OK musiques : ${Music.names.length} morceaux pour ${types.size} moments, temps forts dans l’accord au pire à ${Math.round(worst[0] * 100)} % (${worst[1]}), airs les plus proches ${Math.round(close[0] * 100)} % (${close[1]})`);
