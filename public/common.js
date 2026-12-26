@@ -156,14 +156,14 @@ function playEmote(el, id, side = 1, [x, y] = [0, 0]) {
 
 // ---------- Un seul jeu ----------
 function mountQuick(el, o) {
-  const q = { bots: 3, level: 1, goal: 500, weis: true, ...(store.get('quick') || {}) }, alone = o.humans < 2, scroll = el.querySelector('.setup-body')?.scrollTop || 0;
+  const q = { bots: 3, level: 1, depart: 1500, weis: true, ...(store.get('quick') || {}) }, alone = o.humans < 2, scroll = el.querySelector('.setup-body')?.scrollTop || 0;
   const grid = list => `<div class="cards">${list.map(g => `<button type="button" class="card go" data-g="${g.id}"><i>${g.icon}</i><b>${esc(g.name)}</b><small>${esc(g.desc)}</small></button>`).join('')}</div>`;
   const robots = `<section><h3>Combien de robots ?</h3><div class="step-in"><button type="button" data-n="-1" aria-label="Moins" ${q.bots <= 1 ? 'disabled' : ''}>−</button><output>${q.bots}</output><button type="button" data-n="1" aria-label="Plus" ${q.bots >= 9 ? 'disabled' : ''}>+</button></div></section>
     <section><h3>Leur niveau</h3><div class="seg">${['Facile', 'Moyen', 'Fort'].map((n, i) => `<button type="button" data-l="${i}" aria-pressed="${q.level === i}"><b>${n}</b></button>`).join('')}</div></section>`;
   el.innerHTML = `<div class="setup-head"><h2>Un seul jeu</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">${o.humans ? alone ? `<div class="solo">${robots}</div>` : `<p class="hint">Vous êtes ${o.humans} : vous jouez entre vous, sans robots.</p>` : '<p class="hint">Rejoins d’abord la partie avec ton téléphone.</p>'}
       ${o.humans > 1 ? `<section><h3>À vous de créer</h3>${grid(o.catalog.cats.filter(c => c.make).map(c => ({ ...c, desc: { dessin: 'Dessine sur ton téléphone', punch: 'À partir de 3 joueurs', mime: 'Fais deviner sans parler' }[c.id] })))}</section>` : ''}
-      <section class="cartes"><h3>Jeu de cartes</h3><div class="seg">${[[0, 'Une donne', '3 minutes'], [500, '500 points', '15 minutes'], [1000, '1000 points', '30 minutes']].map(([v, n, d]) => `<button type="button" data-goal="${v}" aria-pressed="${q.goal === v}"><b>${n}</b><small>${d}</small></button>`).join('')}</div><div class="seg">${[[1, 'Avec annonces'], [0, 'Sans annonces']].map(([v, n]) => `<button type="button" data-weis="${v}" aria-pressed="${+q.weis === v}"><b>${n}</b></button>`).join('')}</div>${grid(o.catalog.minis.filter(m => m.cards))}${o.humans > 0 && o.humans < 4 ? `<p class="hint">${o.humans === 3 ? 'Un robot prend la chaise vide.' : 'Des robots prennent les chaises vides.'}</p>` : ''}</section>
+      <section class="cartes"><h3>Jeu de cartes</h3><div class="seg">${[[0, 'Une donne', '3 minutes'], [500, '500 points', '15 minutes'], [1000, '1000 points', '30 minutes'], [1500, '1500 points', '45 minutes']].map(([v, n, d]) => `<button type="button" data-goal="${v}" aria-pressed="${q.depart === v}"><b>${n}</b><small>${d}</small></button>`).join('')}</div><div class="seg">${[[1, 'Avec annonces'], [0, 'Sans annonces']].map(([v, n]) => `<button type="button" data-weis="${v}" aria-pressed="${+q.weis === v}"><b>${n}</b></button>`).join('')}</div>${grid(o.catalog.minis.filter(m => m.cards))}${o.humans > 0 && o.humans < 4 ? `<p class="hint">${o.humans === 3 ? 'Un robot prend la chaise vide.' : 'Des robots prennent les chaises vides.'}</p>` : ''}</section>
       <section><h3>Tous ensemble sur la TV</h3>${grid(o.catalog.minis.filter(m => m.arena))}</section>
       <section><h3>Autres jeux</h3>${grid(o.catalog.minis.filter(m => !m.arena && !m.cards))}</section>
       <section><h3>Duels</h3>${alone ? '<p class="hint">Tu affrontes un robot. Les autres parient.</p>' : ''}${grid(o.catalog.duels)}</section></div>`;
@@ -173,8 +173,8 @@ function mountQuick(el, o) {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.act) return o.onClose();
-    if (d.g) return o.onPlay({ t: 'quick', game: d.g, bots: q.bots, level: q.level, goal: q.goal, weis: q.weis });
-    if (d.n) q.bots = Math.min(9, Math.max(1, q.bots + +d.n)); else if (d.l) q.level = +d.l; else if (d.goal) q.goal = +d.goal; else if (d.weis) q.weis = d.weis === '1'; else return;
+    if (d.g) return o.onPlay({ t: 'quick', game: d.g, bots: q.bots, level: q.level, goal: q.depart, weis: q.weis });
+    if (d.n) q.bots = Math.min(9, Math.max(1, q.bots + +d.n)); else if (d.l) q.level = +d.l; else if (d.goal) q.depart = +d.goal; else if (d.weis) q.weis = d.weis === '1'; else return;
     store.set('quick', q); mountQuick(el, o);
   };
 }

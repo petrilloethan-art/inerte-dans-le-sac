@@ -85,7 +85,7 @@ function cleanRound(r) {
   if (!r || typeof r !== 'object') return null;
   if (r.type === 'reflex' || r.type === 'tap' || r.type === 'bomb') return { type: r.type };
   if (onTv(r.type)) return { type: r.type };
-  if (r.type === 'jass') return { type: 'jass', goal: [500, 1000].includes(r.goal) ? r.goal : 0, weis: r.weis !== false };
+  if (r.type === 'jass') return { type: 'jass', goal: [500, 1000, 1500].includes(r.goal) ? r.goal : 0, weis: r.weis !== false };
   if (r.type === 'duel') return DUEL_IDS.includes(r.game) ? { type: 'duel', game: r.game } : null;
   if (Object.hasOwn(SCORED, r.type)) return { type: r.type, seed: Number.isInteger(r.seed) ? Math.abs(r.seed) % 1e9 : 1 };
   if (r.type === 'chrono') return { type: 'chrono', target: Math.min(15, Math.max(5, Math.round(Number(r.target)) || 10)) };
@@ -273,8 +273,8 @@ class Room {
     if (!this.humans.length) return send(by, { t: 'error', msg: 'Rejoins d’abord la partie avec un téléphone.' });
     if (this.phase === 'end') this.clear();
     const bots = Math.min(MAX_BOTS, Math.max(1, Math.round(Number(m.bots)) || 1)), level = [0, 1, 2].includes(m.level) ? m.level : 1;
-    const goal = [500, 1000].includes(m.goal) ? m.goal : 0, weis = m.weis !== false; this.quick = { game: m.game, bots, level, ...(m.game === 'jass' && { goal, weis }) };
-    if (m.game === 'jass') this.players.push(...makeBots(this, Math.max(0, 4 - this.humans.length), level, SPEED, fresh)); // des robots prennent les chaises vides
+    const goal = [500, 1000, 1500].includes(m.goal) ? m.goal : 0, weis = m.weis !== false; this.quick = { game: m.game, bots, level, ...(m.game === 'jass' && { goal, weis }) };
+    if (m.game === 'jass') this.players.push(...makeBots(this, Math.max(0, 4 - this.humans.length), this.humans.length > 1 ? 2 : level, SPEED, fresh)); // des robots prennent les chaises vides
     else if (this.humans.length === 1) this.players.push(...makeBots(this, bots, level, SPEED, fresh));
     this.rounds = art ? content.draw(Math.min(5, Math.max(3, this.humans.length)), [m.game], 0, this.used) : [duel ? { type: 'duel', game: m.game } : cleanRound({ type: m.game, goal, weis, target: 7 + crypto.randomInt(6), seed: crypto.randomInt(1e9) })];
     this.begin();
@@ -332,7 +332,7 @@ class Room {
       const people = shuffle(this.humans).sort((a, b) => (a.races || 0) - (b.races || 0)).slice(0, 4), need = 4 - people.length, bots = shuffle(this.players.filter(p => p.bot)).slice(0, need);
       if (!people.length) this.rounds[this.idx] = { type: 'reflex' };
       else {
-        if (bots.length < need) { const more = makeBots(this, need - bots.length, 1, SPEED, () => ({ ...fresh(), temp: true })); this.players.push(...more); bots.push(...more); }
+        if (bots.length < need) { const more = makeBots(this, need - bots.length, 2, SPEED, () => ({ ...fresh(), temp: true })); this.players.push(...more); bots.push(...more); }
         if (this.humans.length > 4) people.forEach(p => { p.races = (p.races || 0) + 1; });
         const four = people.length === 2 ? [people[0], bots[0], people[1], bots[1]] : shuffle([...people, ...bots]); // à deux, on joue ensemble contre les robots
         this.grid = { ids: four.map(p => p.id), bets: new Map() }; this.setPhase('intro', 7000, () => this.openBets()); return this.push();
@@ -519,7 +519,7 @@ class Room {
         rows.push({ id, bet: true, ok, pts: ok ? Math.round((300 + 500 * (1 - good / bets.size)) * (this.quick ? 0.3 : 1)) : 0 }); // un seul duel : les duellistes restent devant
       }
     } else if (onTv(r.type) || r.type === 'jass') {
-      if (this.jass) result.jass = { total: this.jass.total, winner: this.jass.winner, match: this.jass.matches, deals: this.jass.n, ids: this.grid.ids };
+      if (this.jass) result.jass = { total: this.jass.total, score: this.jass.score, goal: this.jass.goal, winner: this.jass.winner, match: this.jass.matches, deals: this.jass.n, ids: this.grid.ids };
       const { ids, bets } = this.grid, order = (this.jass ? this.jass.results() : this.race.results).filter(o => this.players.some(p => p.id === o.id));
       const last = Math.max(0, ...order.map(o => o.place)); // une équipe entière peut être dernière
       byRank(order, e => e.place, e => e.label);

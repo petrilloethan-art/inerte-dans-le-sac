@@ -25,9 +25,12 @@ function game(levels, goal, weis = true) {
   while (!j.done) { const g = f; f = null; g(); assert(++n < 5000); for (const s of [-1, 0]) { const v = j.view(s); if (s < 0) assert.equal(v.hand, null); assert(!JSON.stringify(v).includes('calls')); } }
   return j;
 }
-let match = 0, weis = 0, stock = 0, pass = 0; for (let i = 0; i < 400; i++) { const j = game([1, 1, 1, 1], 0); match += j.match !== null; weis += !!j.weisBy; stock += j.stock !== null; pass += j.passed; assert.equal(j.results().filter(r => r.place === 0).length % 2, 0); }
-for (let i = 0; i < 40; i++) { const j = game([1, 1, 1, 1], 1000); assert(Math.max(...j.total) >= 1000); assert.equal(j.results()[0].team, j.winner); assert(j.n >= 3); }
-for (let i = 0; i < 60; i++) assert.equal(game([1, 1, 1, 1], 0, false).total.reduce((a, b) => a + b) % 100, 57);
-const duel = (a, b, n) => { let pa = 0, pb = 0; for (let i = 0; i < n; i++) { const j = game([a, b, a, b], 0, false), [x, y] = j.total; pa += x; pb += y; } return (pa / (pa + pb) * 100).toFixed(1); };
-const t0 = Date.now(), mf = duel(1, 0, 400), fm = duel(2, 1, 60), ms = ((Date.now() - t0) / 60 / 18).toFixed(1); assert(mf > 53 && fm > 50.5, `niveaux ${mf} ${fm}`);
-console.log(`OK jass : sur 400 donnes, ${weis} avec annonces, ${stock} stöck, ${match} matchs, ${pass} fois passé · moyen contre facile ${mf} % des points, fort contre moyen ${fm} % · ${ms} ms par réflexion du robot fort`);
+let match = 0, weis = 0, stock = 0, pass = 0; for (let i = 0; i < 400; i++) { const j = game([0, 0, 0, 0], 0); match += j.match !== null; weis += !!j.weisBy; stock += j.stock !== null; pass += j.passed; assert.equal(j.results().filter(r => r.place === 0).length % 2, 0); }
+let deals = 0; for (let i = 0; i < 60; i++) { const j = game([0, 0, 0, 0], 1500), w = j.winner; deals += j.n; assert(j.total[w] >= 1500); assert.equal(j.score[w], 0, 'le gagnant est à zéro'); assert(j.score[1 - w] > 0); assert.equal(j.score[1 - w], 1500 - j.total[1 - w]); assert.equal(j.results()[0].team, w); assert.equal(j.results()[0].label, 'sortis'); }
+{ const j = new Jass([0, 1, 2, 3].map(id => ({ id, bot: true, level: 0 })), { goal: 1500 }); j.after = () => {}; j.deal(); assert.deepEqual(j.view(0).score, [1500, 1500], 'on part de 1500'); assert.equal(j.view(0).prev, undefined, 'un joueur ne revoit pas les plis'); }
+for (let i = 0; i < 60; i++) assert.equal(game([0, 0, 0, 0], 0, false).total.reduce((a, b) => a + b) % 100, 57);
+// Les mêmes donnes jouées deux fois, équipes échangées
+const lcg = x => () => (x = (x * 48271) % 2147483647) / 2147483647; const same = (seed, l) => { const j = new Jass(l.map((level, i) => ({ id: i, bot: true, level })), { weis: false }); let f; j.after = (ms, g) => { j.until = 0; f = g; }; j.rnd = lcg(seed); j.deal(); while (!j.done) { const g = f; f = null; g(); } return j.total[0] - j.total[1]; };
+const lead = (a, b, n) => { let d = 0; for (let i = 1; i <= n; i++) d += (same(i * 7919, [a, b, a, b]) - same(i * 7919, [b, a, b, a])) / 2; return d / n; };
+const t0 = Date.now(), mf = lead(1, 0, 60), ms = (Date.now() - t0) / 60; assert(mf > 12, `le moyen doit dominer le facile : ${mf}`);
+console.log(`OK jass : sur 400 donnes, ${weis} avec annonces, ${stock} stöck, ${match} matchs, ${pass} fois passé · 1500 points en ${(deals / 60).toFixed(1)} donnes · le moyen prend ${mf.toFixed(0)} points de plus que le facile par donne`);

@@ -28,7 +28,7 @@ for (let i = 0; i < Math.min(19, n); i++) {
   ws.on('open', () => ws.send(JSON.stringify({ t: 'join', code, name: names[i], look: { ride: i % 5, rideC: i * 3 % 10, wheels: i * 2 % 5, held: i % 11, hat: i * 5 % 9, hatC: i % 10, glasses: i * 7 % 6, glassesC: i * 3 % 10, top: i % 7, topC: i * 3 % 10, pants: i % 6, pantsC: (i * 7 + 5) % 10, shoes: i % 5, shoesC: i * 9 % 10, hair: i * 4 % 7, hairC: i % 8, face: i % 5, skin: i * 5 % 6 } })));
   ws.on('message', d => {
     const m = JSON.parse(d); if (m.t !== 'state') return;
-    if (m.phase === 'drinks' && m.bar?.step === 'choose' && m.options && m.bar.n !== chosen) { chosen = m.bar.n; setTimeout(() => ws.send(JSON.stringify({ t: 'someone', id: m.options[Math.floor(Math.random() * m.options.length)].id })), 2500 + Math.random() * 2500); }
+    if (m.phase === 'drinks' && m.bar?.step === 'choose' && m.options && m.bar.no !== chosen) { chosen = m.bar.no; setTimeout(() => ws.send(JSON.stringify({ t: 'someone', id: m.options[Math.floor(Math.random() * m.options.length)].id })), 2500 + Math.random() * 2500); }
     if (m.phase === 'bet' && m.grid && !m.racing && m.bet === null) setTimeout(() => ws.send(JSON.stringify({ t: 'bet', v: Math.floor(Math.random() * m.grid.length) })), 1000 + Math.random() * 4000);
     if (m.phase === 'bet' && m.duel && m.duel.side < 0 && m.duel.bet === null) setTimeout(() => ws.send(JSON.stringify({ t: 'bet', v: Math.random() < 0.6 ? 0 : 1 })), 1000 + Math.random() * 5000);
     if (m.phase === 'play' && m.duel) {

@@ -29,9 +29,9 @@ Touche « Un seul jeu » sur la TV ou sur le téléphone du meneur, puis choisis
 - Sans téléphone : « Jouer sur cet ordinateur », sous le QR code. Aux karts : flèches gauche et droite, espace pour lancer l'objet.
 
 ## Le jass
-Dans « Un seul jeu », choisis la durée (une donne, 500 ou 1000 points), puis « Jass ». Dans une partie complète, coche-le : il dure une donne.
-- Quatre joueurs, deux contre deux. S'il manque du monde, des robots prennent les chaises vides ; à deux, vous jouez ensemble contre eux. Au-delà de quatre, les autres parient.
-- Tes cartes sont sur ton téléphone. Touche une carte pour la choisir, touche-la encore (ou glisse-la vers le haut) pour la poser. Les cartes interdites sont grisées.
+Dans « Un seul jeu », choisis la durée (une donne, 500, 1000 ou 1500 points), puis « Jass ». On part de 1500 et on enlève ses points : la première équipe à zéro gagne. Dans une partie complète, coche-le : il dure une donne.
+- Quatre joueurs, deux contre deux. S'il manque du monde, des robots prennent les chaises vides ; à deux, vous jouez ensemble contre eux. Au-delà de quatre, les autres parient et suivent la table sur leur téléphone.
+- Tes cartes sont sur ton téléphone. Glisse une carte sur le tapis pour la jouer, ou touche-la deux fois. Les cartes interdites sont grisées.
 - Un verre de fendant est posé à côté des deux joueurs de l'équipe qui mène.
 - Règles : le sept de carreau choisit le premier atout, puis on tourne vers la droite. On peut passer à son partenaire. On ne sous-coupe pas, et le bourg n'est jamais obligatoire. Dernier pli 5 points, match 100 points, toutes les couleurs comptent pareil.
 - Annonces : trois cartes 20, quatre 50, cinq et plus 100, carré 100, carré de neuf 150, carré de valets 200, stöck 20. Le jeu les annonce tout seul ; on peut les désactiver.

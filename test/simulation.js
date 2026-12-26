@@ -118,7 +118,7 @@ async function fullGame(v) {
   assert(v || reflex.find(r => r.early).pts === 0, 'faux départ à 0');
   assert(tv.last.state.players.every(p => p.score >= 0 && Number.isFinite(p.score)));
   assert(tv.last.state.players.every(p => p.sips <= 18) && tv.last.state.players.some(p => p.sips > 0), 'gorgées raisonnables');
-  const bars = tv.all.filter(m => m.t === 'state' && m.bar).map(m => m.bar), steps = new Map(bars.map(b => [b.n, b]));
+  const bars = tv.all.filter(m => m.t === 'state' && m.bar).map(m => m.bar), steps = new Map(bars.map(b => [b.no, b]));
   assert([...steps.values()].some(b => b.step === 'wheels' && b.win && b.lose), 'deux roues'); assert([...steps.values()].some(b => b.step === 'choose'), 'quelqu’un choisit'); assert(v || [...steps.values()].some(b => b.title === 'La minorité boit' && b.ids.length && b.safe.length >= b.ids.length), 'la minorité boit');
   assert(v || reveals.some(r => r.round.pair && r.round.choices.every(c => c !== '?')), 'duo avec deux vrais noms');
   const ends = [...new Set(tv.all.filter(m => m.t === 'state' && m.finale).map(m => m.finale.step))]; await until(() => tv.last.state.finale.step === 'final', 'fin du final'); ends.push(...new Set(tv.all.filter(m => m.t === 'state' && m.finale).map(m => m.finale.step))); assert(['podium', 'shame', 'final'].every(x => ends.includes(x)), 'podium, honte, classement'); const lastOne = tv.last.state.players.find(p => p.id === tv.last.state.finale.last); assert.equal(lastOne.score, Math.min(...tv.last.state.players.map(p => p.score)), 'le dernier est bien le dernier');

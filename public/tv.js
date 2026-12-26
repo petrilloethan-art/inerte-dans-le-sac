@@ -44,7 +44,7 @@ const player = id => state.players.find(p => p.id === id) || { name: '?', look: 
 
 function render() {
   const s = state;
-  const k = [s.phase, s.idx, s.go, s.fake, s.paused, s.st?.stage, s.st?.n, s.bar?.n, s.finale?.step].join('|');
+  const k = [s.phase, s.idx, s.go, s.fake, s.paused, s.st?.stage, s.st?.n, s.bar?.no, s.finale?.step].join('|');
   if (s.phase === 'lobby') return renderLobby();
     if (k === key && ['reveal', 'scores', 'drinks', 'end'].includes(s.phase)) return drawStrip();
   if (k === key) { if (s.duel) return drawDuel(); if (s.jass) return JassUI.updateTv(app, s); if (s.phase === 'bet') return drawBets(); if (CREATE[s.st?.stage]) return updateCreative(); return updateDone(); }
@@ -156,7 +156,7 @@ function renderVersus() {
 const isArena = t => !!catalog?.minis.find(m => m.id === t)?.arena;
 function renderGrid(phase) {
   const g = state.grid, bet = phase === 'bet', [name, rule] = RULES[state.round.type];
-  if (state.round.type === 'jass') { app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1>${JassUI.versus(g)}${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${rule}</p>`}</div>`; return tune(196, 262, 330, 392); }
+  if (state.round.type === 'jass') { const from = state.round.goal; app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1>${JassUI.versus(g)}${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${from ? `On part de ${from} points et on descend : les premiers à zéro gagnent.` : 'Une seule donne : la meilleure équipe gagne.'}</p>`}</div>`; return tune(196, 262, 330, 392); }
   app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1><div class="starters ${g.length > 5 ? 'many' : ''}">${g.map(p => `<div>${body(p.look)}<strong>${esc(p.name)}</strong></div>`).join('')}</div>${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${rule}</p>`}</div>`;
   tune(196, 262, 330, 392);
 }
