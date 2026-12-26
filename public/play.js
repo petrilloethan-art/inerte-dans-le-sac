@@ -23,6 +23,7 @@ const net = connect(() => {
     keepAwake();
   } else if (m.t === 'state') { state = m; render(); }
   else if (m.t === 'dash') { if (state) state.kart = m.d; drawKart?.(m.d); }
+  else if (m.t === 'nope') nope?.(m.close);
   else if (m.t === 'noroom') {
     // Après un redémarrage du serveur, la TV met quelques secondes à restaurer la partie.
     if (session.token && retries++ < 10) {
@@ -94,7 +95,7 @@ function render() {
   if (panel === 'setup' && s.chef) return drawSetup();
   if (panel === 'quick' && s.chef) return drawQuick();
   panel = null;
-  const k = [s.phase, s.idx, s.go, JSON.stringify([s.bar?.n, s.finale?.step, s.drink, s.rule, s.st, s.phase === 'bet' ? s.bet : 0, !!s.options]), s.duel ? [s.duel.bet, s.duel.d?.stage, s.duel.d?.n, s.duel.side >= 0 && s.duel.d?.picks[s.duel.side]].join() : '', me.done, s.chef, s.paused, s.phase === 'lobby' || s.phase === 'scores' || s.phase === 'end' ? `${me.rank}/${me.of}/${me.score}/${JSON.stringify(me.look)}` : ''].join('|');
+  const k = [s.phase, s.idx, s.go, s.fake, JSON.stringify([s.bar?.n, s.finale?.step, s.drink, s.rule, s.st?.stage === 'paint' ? [s.st.stage, s.st.hero.id, s.st.word] : s.st, s.phase === 'bet' ? s.bet : 0, !!s.options]), s.duel ? [s.duel.bet, s.duel.d?.stage, s.duel.d?.n, s.duel.side >= 0 && s.duel.d?.picks[s.duel.side]].join() : '', me.done, s.chef, s.paused, s.phase === 'lobby' || s.phase === 'scores' || s.phase === 'end' ? `${me.rank}/${me.of}/${me.score}/${JSON.stringify(me.look)}` : ''].join('|');
   if (k === key) return;
   key = k;
   clearInterval(clock);
@@ -119,6 +120,8 @@ function render() {
     } else {
     const [name, rule] = RULES[s.round.type];
     if (s.round.type === 'kart' && s.racing) { buzz([100, 60, 100]); center('Tu cours !', 'Regarde la TV. Ton téléphone est la manette : tiens la gauche ou la droite pour tourner, touche l’objet pour le lancer.', `<div class="hero">${body(me.look)}</div>`); }
+    else if (s.grid && s.racing) { buzz([100, 60, 100]); center(name, `${rule} Tout se passe sur la TV : pouce gauche pour bouger, pouce droit sur le bouton.`, `<div class="hero">${body(me.look)}</div>`); }
+    else if (s.grid) center(name, `Cette fois, tu paries. En piste : ${s.grid.map(g => esc(g.name)).join(', ')}.`);
     else if (s.round.type === 'kart') center('Course de karts', `Cette fois, tu paries. En piste : ${s.grid.map(g => esc(g.name)).join(', ')}.`);
     else center(name, rule, s.double ? '<p class="double">Dernière épreuve : points doublés</p>' : '');
     }
@@ -143,6 +146,9 @@ function render() {
     else if (t === 'chrono') p = `${secs(o.label)} pour un objectif de ${s.round.target} s. Tu es n° ${o.rank}.`;
     else if (t === 'kart' && o.bet) { p = o.ok ? 'Bien vu, pari gagné !' : 'Ton pilote n’a pas gagné.'; if (!o.ok) h = 'Pari perdu'; }
     else if (t === 'kart') p = `Tu finis n° ${o.rank} (${esc(o.label)}).`;
+    else if (t === 'bomb') p = o.rank === 1 ? 'Tu as survécu à toutes les bombes.' : `Tu as ${esc(o.label)}.`;
+    else if (s.grid && o.bet) { p = o.ok ? 'Bien vu, pari gagné !' : 'Ton favori n’a pas gagné.'; if (!o.ok) h = 'Pari perdu'; }
+    else if (s.grid) p = `Tu finis n° ${o.rank} : ${esc(o.label)}.`;
     else if (UNITS[t]) p = `${scoreText(t, o.label)}. Tu es n° ${o.rank}.`;
     else if (t === 'tap') p = `${o.label} coups. Tu es n° ${o.rank}.`;
     center(h, p, next);
@@ -193,7 +199,7 @@ function drawSetup() {
 function renderBet(s, top, center) {
   if (s.grid) {
     if (s.racing) return center('Prépare-toi !', 'Les autres parient sur la course.');
-    app.innerHTML = `${top}<p class="q">Qui va gagner la course ?</p><div class="voters">${s.grid.map((f, i) => `<button data-v="${i}" aria-pressed="${s.bet === i}">${face(f.look)}<span>${esc(f.name)}</span></button>`).join('')}</div><p class="hint">${s.bet === null ? 'Touche ton favori.' : 'Pari enregistré. Tu peux encore changer.'}</p>`;
+    app.innerHTML = `${top}<p class="q">Qui va gagner ?</p><div class="voters">${s.grid.map((f, i) => `<button data-v="${i}" aria-pressed="${s.bet === i}">${face(f.look)}<span>${esc(f.name)}</span></button>`).join('')}</div><p class="hint">${s.bet === null ? 'Touche ton favori.' : 'Pari enregistré. Tu peux encore changer.'}</p>`;
     $('.voters').onclick = e => { const b = e.target.closest('button'); if (b) { net.send({ t: 'bet', v: +b.dataset.v }); buzz(30); } };
     return;
   }
@@ -212,6 +218,10 @@ function renderDuel(s, top, center) {
     if (mine !== null) return center('C’est joué', `On attend ${esc(foe.name)}.`, sc);
     app.innerHTML = `${top}${sc}<p class="q">${game === 'rps' ? 'Choisis en secret' : shooter ? 'Tu tires : où ça ?' : 'Tu gardes le but : où plonges-tu ?'}</p><div class="picks">${label.map((l, i) => `<button data-v="${i}" class="c${[0, 1, 2][i]}"><i>${game === 'rps' ? HANDS[i] : ['⬅️', '⬆️', '➡️'][i]}</i>${l}</button>`).join('')}</div>`;
     $('.picks').onclick = e => { const b = e.target.closest('button'); if (b) { answer(+b.dataset.v); buzz(30); } };
+  } else if (game === 'four') {
+    const me4 = d.turn === side && d.stage === 'turn'; if (d.stage === 'show') return center(d.info.win === null ? 'Match nul' : d.info.win === side ? 'Quatre à la suite !' : 'Perdu…', '');
+    app.innerHTML = `${top}<p class="q">${me4 ? 'À toi : choisis une colonne' : `${esc(foe.name)} réfléchit…`}</p><div class="four-pad ${me4 ? '' : 'wait'}">${[0, 1, 2, 3, 4, 5, 6].map(c => `<button data-v="${c}" ${me4 && d.board[c] < 0 ? '' : 'disabled'}>${[0, 1, 2, 3, 4, 5].map(q => { const v = d.board[q * 7 + c]; return `<i class="${v < 0 ? '' : 'p' + v}"></i>`; }).join('')}</button>`).join('')}</div>`; if (me4) buzz(40);
+    $('.four-pad').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { answer(+b.dataset.v); buzz(30); } };
   } else if (game === 'draw') {
     if (d.stage === 'show') return center(d.info.win === null ? 'Égalité' : d.info.win === side ? 'Touché !' : 'Tu es touché…', d.info.early ? (d.info.win === side ? `${esc(foe.name)} a tiré trop tôt.` : 'Tu as tiré trop tôt.') : mine !== null ? `${mine} ms` : '', sc);
     const go = d.stage === 'go';
@@ -253,19 +263,85 @@ function renderKart(s, center) {
   clock = setInterval(() => { if (Date.now() - beat > 250) { answer({ d: sent }); beat = Date.now(); } }, 250); // rattrape un message perdu
   drawKart = d => {
     $('#krank').innerHTML = d.done ? `Arrivé ${d.rank}${d.rank === 1 ? 'er' : 'e'}` : `${d.rank}<small>${d.rank === 1 ? 'er' : 'e'}</small>`;
-    const it = $('#kitem'); it.classList.toggle('full', !!d.item); it.classList.toggle('roll', !!d.roll); it.querySelector('i').textContent = d.item ? ITEMS[d.item][0] : d.roll ? '…' : ''; it.querySelector('span').textContent = d.item ? ITEMS[d.item][1] : d.roll ? '' : 'Objet';
+    const it = $('#kitem'); it.classList.toggle('full', !!d.item); it.classList.toggle('roll', !!d.roll); it.querySelector('i').textContent = d.item ? ITEMS[d.item][0] + (d.n > 1 ? `×${d.n}` : '') : d.roll ? '…' : ''; it.querySelector('span').textContent = d.item ? ITEMS[d.item][1] : d.roll ? '' : 'Objet';
     const by = s.racers?.[d.by]?.name;
-    $('#kmsg').textContent = d.done ? 'Regarde la fin sur la TV' : !d.go ? 'Regarde la TV' : d.spin ? (by ? `${by} t’a eu !` : 'Aïe !') : d.aim ? 'Missile derrière toi !' : '';
-    pad.classList.toggle('hurt', !!d.spin);
-    if (d.spin && !old.spin) buzz([120, 60, 120]); if (d.item && !old.item) buzz(40); if (d.aim && !old.aim) buzz([40, 40, 40]); if (d.go && old.go === false) buzz(200);
+    $('#kmsg').textContent = d.done ? 'Regarde la fin sur la TV' : !d.go ? 'Regarde la TV' : d.spin ? (by ? `${by} t’a eu !` : 'Aïe !') : d.star ? 'INVINCIBLE ! Fonce dedans !' : d.slow ? (by ? `Ralenti par ${by} !` : 'Ralenti…') : d.aim ? 'Un bouchon te poursuit !' : d.slide ? ['', 'Tu dérapes…', 'Turbo prêt : relâche !', 'Super turbo : relâche !'][d.slide] : '';
+    pad.classList.toggle('hurt', !!d.spin); pad.classList.toggle('slowed', !!d.slow); pad.classList.toggle('starry', !!d.star); if (d.slow && !old.slow) buzz([40, 40, 40, 40]);
+    if (d.slide > (old.slide || 0)) buzz(d.slide > 1 ? 45 : 12); if (d.spin && !old.spin) buzz([120, 60, 120]); if (d.item && !old.item) buzz(40); if (d.aim && !old.aim) buzz([40, 40, 40]); if (d.go && old.go === false) buzz(200);
     old = d;
   };
   drawKart(s.kart || { rank: '–', go: false });
 }
 
+// ----- Dessin : la feuille du dessinateur -----
+const INKS = ['#1c2528', '#d9483b', '#f08c2e', '#f2c230', '#4fa85a', '#3f86d9', '#8a5bc7', '#f191b5', '#8a5a35', '#ffffff'];
+let nope = null, sketch = [];
+function drawPad(s) {
+  app.innerHTML = `<div class="sketch"><p>Dessine : <b>${esc(s.st.word)}</b></p><canvas></canvas><div class="inks">${INKS.map((c, i) => `<button data-c="${i}" style="--c:${c}" aria-label="${i === 9 ? 'Gomme' : 'Couleur ' + (i + 1)}">${i === 9 ? '🧽' : ''}</button>`).join('')}</div><div class="tools"><button data-w="9">●</button><button data-w="22">●</button><button data-w="60">●</button><button class="ghost" id="wipe">Tout effacer</button></div></div>`;
+  const cv = $('.sketch canvas'), size = cv.clientWidth, k = Math.min(3, devicePixelRatio || 1); cv.width = cv.height = size * k; const g = cv.getContext('2d'); g.scale(k, k); let color = 0, width = 9, pts = null, out = null;
+  const paper = () => { g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, size, size); }, line = q => { g.lineCap = g.lineJoin = 'round'; g.strokeStyle = INKS[q[0]]; g.lineWidth = Math.max(1, q[1] * size / 1000); g.beginPath(); g.moveTo(q[2] * size / 1000, q[3] * size / 1000); for (let i = 4; i < q.length; i += 2) g.lineTo(q[i] * size / 1000, q[i + 1] * size / 1000); if (q.length === 4) g.lineTo(q[2] * size / 1000 + 0.1, q[3] * size / 1000); g.stroke(); }, tools = () => { app.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.c === color)); app.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.w === width)); };
+  paper(); sketch.forEach(line); tools();
+  const at = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 1000, (e.clientY - b.top) / b.height * 1000].map(v => Math.round(Math.min(1000, Math.max(0, v)))); };
+  const flush = () => { if (!out) return; const q = [color, color === 9 ? width * 2.2 : width, ...out]; sketch.push(q); net.send({ t: 'ink', s: q }); out = pts ? out.slice(-2) : null; };
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); pts = at(e); out = [...pts]; line([color, color === 9 ? width * 2.2 : width, ...pts]); };
+  cv.onpointermove = e => { if (!pts) return; for (const v of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const p = at(v); if (Math.hypot(p[0] - pts[0], p[1] - pts[1]) < 5) continue; line([color, color === 9 ? width * 2.2 : width, ...pts, ...p]); pts = p; out.push(...p); if (out.length > 300) flush(); } };
+  cv.onpointerup = cv.onpointercancel = () => { pts = null; flush(); };
+  clock = setInterval(() => { if (pts && out?.length > 2) flush(); }, 60); // la TV suit le trait en direct
+  app.querySelector('.inks').onclick = e => { const b = e.target.closest('button'); if (b) { color = +b.dataset.c; tools(); } };
+  app.querySelector('.tools').onclick = e => { const b = e.target.closest('button'); if (b?.dataset.w) { width = +b.dataset.w; tools(); } else if (b?.id === 'wipe') { sketch = []; paper(); net.send({ t: 'ink', clear: true }); } };
+}
+// ----- Patate chaude : trois cibles à toucher avant de pouvoir la passer -----
+function holdBomb(s) {
+  buzz([60, 40, 60, 40, 200]); let left = 5; const list = s.grid2; app.innerHTML = '<div class="holding"><h1>TU AS LA BOMBE</h1><button class="target">5</button></div>'; const b = $('.target'), move = () => { b.style.left = `${12 + Math.random() * 62}%`; b.style.top = `${24 + Math.random() * 56}%`; b.textContent = left; }; move();
+  b.onpointerdown = () => { buzz(20); if (--left) return move(); app.innerHTML = `<div class="holding pass"><h1>Refile-la !</h1><div class="voters">${list.map(o => `<button data-id="${esc(o.id)}">${face(o.look)}<span>${esc(o.name)}</span></button>`).join('')}</div></div>`; app.querySelector('.voters').onclick = e => { const q = e.target.closest('button'); if (q) answer(q.dataset.id); }; };
+}
+
+// ----- Arènes : un joystick qui apparaît sous le pouce gauche, un gros bouton à droite -----
+function renderArena(s, center) {
+  if (!s.racing) return center('Ça joue !', s.bet !== null && s.grid[s.bet] ? `Tu as misé sur ${esc(s.grid[s.bet].name)}. Encourage sur la TV !` : 'Regarde la TV, tu seras de la prochaine.');
+  const label = RULES[s.round.type][2];
+  app.innerHTML = `<div class="stickpad"><div class="zone"><div class="stick"><i></i></div></div><div class="right"><p id="amsg"></p><button id="act">${esc(label)}</button></div></div>`;
+  const pad = $('.stickpad'), zone = $('.zone'), stick = $('.stick'), knob = stick.firstElementChild, act = $('#act'); let x = 0, y = 0, b = false, sent = '', at = 0, id = null, o = null, old = {}; const keys = new Set();
+  const push = force => { const m = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, b }, k = JSON.stringify(m), now = Date.now(); if (k === sent && !force) return; if (!force && now - at < 28) return; sent = k; at = now; answer(m); };
+  const set = on => { if (b === on) return; b = on; act.classList.toggle('on', b); if (b) buzz(12); push(true); };
+  const home = () => { const r = zone.getBoundingClientRect(); stick.style.left = `${r.width / 2}px`; stick.style.top = `${r.height / 2}px`; knob.style.transform = ''; stick.classList.remove('on'); }; home();
+  const R = 58, move = t => { let dx = t.clientX - o[0], dy = t.clientY - o[1]; const d = Math.hypot(dx, dy); if (d > R) { o[0] += dx / d * (d - R); o[1] += dy / d * (d - R); dx *= R / d; dy *= R / d; place(); } x = Math.abs(dx) < 7 && Math.abs(dy) < 7 ? 0 : dx / R; y = x === 0 && Math.abs(dy) < 7 ? 0 : dy / R; knob.style.transform = `translate(${dx}px, ${dy}px)`; push(); }, place = () => { const r = zone.getBoundingClientRect(); stick.style.left = `${o[0] - r.left}px`; stick.style.top = `${o[1] - r.top}px`; }, free = () => { id = null; x = y = 0; home(); push(true); };
+  const touch = e => {
+    e.preventDefault();
+    if (e.type === 'touchstart') for (const t of e.changedTouches) if (id === null && t.target.closest?.('.zone')) { id = t.identifier; o = [t.clientX, t.clientY]; place(); stick.classList.add('on'); buzz(6); }
+    const l = [...e.touches], mine = l.find(t => t.identifier === id); if (mine) move(mine); else if (id !== null) free(); set(l.some(t => t.identifier !== id && t.target.closest?.('.right')));
+  };
+  ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(n => pad.addEventListener(n, touch, { passive: false })); pad.oncontextmenu = e => e.preventDefault();
+  // Souris et clavier (flèches ou ZQSD, espace), pour la manette ouverte sur un ordinateur
+  let mouse = false; pad.onmousedown = e => { if (e.target.closest('.right')) return set(true); mouse = true; o = [e.clientX, e.clientY]; place(); stick.classList.add('on'); };
+  const mm = e => { if (mouse) move(e); }, mu = () => { if (mouse) { mouse = false; free(); } set(false); }, DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], q: [-1, 0], a: [-1, 0], d: [1, 0], z: [0, -1], w: [0, -1], s: [0, 1] };
+  const key = e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === ' ') { e.preventDefault(); return set(e.type === 'keydown'); } if (!DIR[k]) return; e.preventDefault(); keys[e.type === 'keydown' ? 'add' : 'delete'](k); x = y = 0; for (const q of keys) { x += DIR[q][0]; y += DIR[q][1]; } const n = Math.max(1, Math.hypot(x, y)); x /= n; y /= n; push(true); }, off = () => { keys.clear(); if (id === null) { x = y = 0; } set(false); push(true); };
+  const listen = [['mousemove', mm], ['mouseup', mu], ['keydown', key], ['keyup', key], ['blur', off], ['resize', () => id === null && home()]]; listen.forEach(([n, f]) => addEventListener(n, f)); stopMini = () => listen.forEach(([n, f]) => removeEventListener(n, f));
+  clock = setInterval(() => push(Date.now() - at > 260), 30); // dernier état toujours transmis, même si un message se perd
+  drawKart = d => {
+    const hearts = d.lives !== null && d.lives !== undefined ? '♥'.repeat(Math.max(0, d.lives)) : d.hp !== null && d.hp !== undefined ? (d.hp > 9 ? `${d.hp} %` : '♥'.repeat(Math.max(0, d.hp))) : '', team = d.team === null || d.team === undefined ? '' : `<b class="t${d.team}">${['Bleu', 'Rouge'][d.team]}</b>`;
+    $('#amsg').innerHTML = `${team}<span>${d.rank}${d.rank === 1 ? 'er' : 'e'}</span> ${d.done ? 'Terminé !' : d.out ? 'Éliminé' : d.wait ? 'Tu reviens…' : `${d.fx ? `<em class="fx">${FX[d.fx][0]} ${FX[d.fx][1]}</em>` : hearts}${d.hint && !d.fx ? ` <em>${esc(d.hint)}</em>` : ''}`}`; pad.classList.toggle('dead', !!d.out && !d.done); act.classList.toggle('cool', !d.ready);
+    if (d.go && old.go === false) buzz(150); if (d.wait && !old.wait) buzz([160, 60, 160]); if (d.out && !old.out) buzz(500); if (d.hp < old.hp) buzz(90); if (d.fx && d.fx !== old.fx) buzz(d.fx === 'pompette' ? [70, 50, 70, 50, 70] : [40, 30, 90]); pad.classList.toggle('pompette', d.fx === 'pompette'); old = d;
+  };
+  drawKart(s.kart || { rank: 1, go: false, ready: true });
+}
+
 // Épreuves en plusieurs étapes
 function renderStage(s, top, center) {
-  const { st, me, round: r } = s, hero = st.hero, mine = hero?.id === me.id, k = st.stage;
+  const { st, me, round: r } = s, hero = st.hero, mine = hero?.id === me.id, k = st.stage; nope = null;
+  if (k === 'word') { sketch = []; if (!mine) return center(`${esc(hero.name)} choisit un mot`, 'Prépare-toi à deviner.', `<div class="hero">${body(hero.look)}</div>`); buzz([100, 60, 100]); app.innerHTML = `${top}<p class="q">Tu dessines ! Choisis ton mot.</p><div class="answers n3">${st.words.map((w, i) => `<button class="c${[1, 2, 3][i]}" data-v="${i}"><span>${esc(w)}</span></button>`).join('')}</div>`; $('.answers').onclick = e => { const b = e.target.closest('button'); if (b) answer(+b.dataset.v); }; return; }
+  if (k === 'paint') {
+    if (mine) return drawPad(s);
+    if (me.done) return center('Trouvé !', `C’était bien « ${esc(st.word)} ». Chut, ne dis rien.`);
+    app.innerHTML = `${top}<form class="estimate"><p class="q">Que dessine ${esc(hero.name)} ?</p><input id="val" maxlength="40" autocomplete="off" autocapitalize="none" enterkeyhint="send" placeholder="Ta réponse"><button class="main">Proposer</button><p class="hint" id="tip">Essaie autant de fois que tu veux.</p></form>`;
+    const f = $('.estimate'), i = $('#val'); i.focus(); f.onsubmit = e => { e.preventDefault(); const v = i.value.trim(); if (v) { answer(v); i.value = ''; } i.focus(); };
+    nope = close => { const t = $('#tip'); if (!t) return; t.textContent = close ? 'Tu chauffes !' : 'Non, essaie encore.'; f.classList.remove('no'); void f.offsetWidth; f.classList.add('no'); buzz(30); }; return;
+  }
+  if (k === 'act') { if (!mine) return center('Devine à voix haute !', `${esc(hero.name)} mime. ${st.count} mot${st.count > 1 ? 's' : ''} pour l’instant.`); app.innerHTML = `<div class="actor"><p>${st.count} trouvé${st.count > 1 ? 's' : ''}</p><h1>${esc(st.word)}</h1><div><button class="c0" data-v="0">Passer</button><button class="c2" data-v="1">Trouvé !</button></div></div>`; app.querySelector('.actor').onclick = e => { const b = e.target.closest('button'); if (b) { answer(+b.dataset.v); buzz(40); } }; return; }
+  if (k === 'versus') { if (st.mine >= 0) return center('C’est ta punchline !', 'Garde un visage neutre pendant qu’ils votent.'); if (me.done) return center('A voté !', 'On attend les autres.'); app.innerHTML = `${top}<p class="q">${esc(r.q)}</p><div class="answers n${st.duel.length}">${st.duel.map((d, i) => `<button class="c${[3, 0, 2][i]}" data-v="${i}"><span>${esc(d.text)}</span></button>`).join('')}</div>`; $('.answers').onclick = e => { const b = e.target.closest('button'); if (b) { answer(+b.dataset.v); buzz(30); } }; return; }
+  if (k === 'clash') { const d = st.duel.find(o => o.id === me.id), top2 = Math.max(...st.duel.map(o => o.votes.length)); return center(d ? (d.votes.length === top2 && top2 ? 'Tu gagnes ce duel !' : 'Aïe, perdu.') : 'Résultat sur la TV', d ? `${d.votes.length} vote${d.votes.length > 1 ? 's' : ''} pour toi.` : ''); }
+  if (k === 'hot') { if (st.out.includes(me.id)) return center('Boum.', 'Tu as déjà explosé. Regarde les autres paniquer.'); if (st.holder === me.id) return holdBomb({ grid2: s.options || [] }); const o = s.options?.find(q => q.id === st.holder); return center('Ouf !', `${esc(o?.name || 'Quelqu’un')} a la bombe. Reste prêt.`); }
+  if (k === 'boom') { const b = st.holder === me.id; if (b) buzz([600]); return center(b ? '💥 BOUM' : '💥', b ? 'C’est pour toi.' : 'Pas toi, cette fois.'); }
   const show = html => { app.innerHTML = top + html; };
   const people = head => { show(`${head}<div class="voters">${(s.options || []).map(o => `<button data-id="${esc(o.id)}">${face(o.look)}<span>${esc(o.name)}</span></button>`).join('')}</div>`); $('.voters').onclick = e => { const b = e.target.closest('button'); if (b) { answer(b.dataset.id); buzz(30); } }; };
   const choose = (head, list) => { show(`${head}<div class="answers n${list.length}">${list.map(([v, l, c], i) => `<button class="c${c ?? i % 4}" data-v='${JSON.stringify(v)}' ${v === st.mine ? 'disabled' : ''}><span>${esc(l)}${v === st.mine ? ' (ton bluff)' : ''}</span></button>`).join('')}</div>`); $('.answers').onclick = e => { const b = e.target.closest('button'); if (b) { answer(JSON.parse(b.dataset.v)); buzz(30); } }; };
@@ -276,6 +352,7 @@ function renderStage(s, top, center) {
   }
   if (mine) {
     if (k === 'choose') { buzz([100, 60, 100]); return choose('<p class="q">C’est ton tour. Tu choisis quoi ?</p>', [['truth', 'Vérité', 1], ['action', 'Action', 0], ['pass', 'Joker (2 gorgées si vous jouez à boire)', 2]]); }
+    if (k === 'ready' && r.type === 'mime') { buzz([100, 60, 100]); center('Tu mimes !', 'Lève-toi. Ton téléphone affiche un mot, tu le mimes sans parler. Touche « Trouvé » dès qu’ils ont la réponse.', '<button class="main" id="go">C’est parti</button>'); $('#go').onclick = () => answer(1); return; }
     if (k === 'ready') { buzz([100, 60, 100]); center('C’est ton tour !', 'La consigne s’affiche dès que tu touches le bouton. Tu auras 7 secondes pour répondre à voix haute.', '<button class="main" id="go">Je suis prêt</button>'); $('#go').onclick = () => answer(1); return; }
     if (k === 'go') { buzz(200); return center(esc(st.text), 'Vite, à voix haute !'); }
     if (k === 'do') return center(st.kind === 'truth' ? 'Vérité' : 'Action', esc(st.text));
@@ -291,7 +368,7 @@ function renderStage(s, top, center) {
   if (k === 'pick' && r.type === 'author') return people(`<p class="q">« ${esc(st.text)} »</p><p class="hint">${st.mine ? 'C’est ta réponse ! Vote au hasard pour brouiller les pistes.' : 'Qui a écrit ça ?'}</p>`);
   if (k === 'pick') return choose(`<p class="q">${esc(r.q)}</p>`, st.opts.map((o, i) => [i, o]));
   if (k === 'write') {
-    show(`<form class="estimate"><p class="q">${esc(r.q)}</p><label>${r.type === 'bluff' ? 'Ton mensonge crédible' : 'Ta réponse, anonyme pour l’instant'}<input id="val" maxlength="${r.type === 'bluff' ? 60 : 70}" autocomplete="off" required></label><button class="main">Envoyer</button></form>`);
+    show(`<form class="estimate"><p class="q">${esc(r.q)}</p><label>${{ bluff: 'Ton mensonge crédible', punch: 'Ta punchline' }[r.type] || 'Ta réponse, anonyme pour l’instant'}<input id="val" maxlength="${r.type === 'bluff' ? 60 : 70}" autocomplete="off" required></label><button class="main">Envoyer</button></form>`);
     $('.estimate').onsubmit = e => { e.preventDefault(); const v = $('#val').value.trim(); if (v) answer(v); };
     $('#val').focus();
     return;
@@ -311,6 +388,7 @@ function renderStage(s, top, center) {
 
 function renderPlay(s, top, center) {
   if (s.round.type === 'kart') return renderKart(s, center);
+  if (s.grid) return renderArena(s, center);
   if (s.st) return renderStage(s, top, center);
   const r = s.round, born = performance.now() - s.elapsed;
   if (UNITS[r.type]) {
@@ -346,8 +424,8 @@ function renderPlay(s, top, center) {
     };
     $('#val').focus();
   } else if (r.type === 'reflex') {
-    document.body.dataset.signal = s.go ? 'go' : 'wait';
-    app.innerHTML = `<button class="pad">${s.go ? 'APPUIE !' : 'Attends le vert…'}</button>`;
+    document.body.dataset.signal = s.go ? 'go' : s.fake ? 'fake' : 'wait';
+    app.innerHTML = `<button class="pad">${s.go ? 'APPUIE !' : s.fake || 'Attends le vert…'}</button>`;
     let shown = performance.now();
     if (s.go) requestAnimationFrame(() => { shown = performance.now(); });
     $('.pad').addEventListener('pointerdown', () => answer(s.go ? performance.now() - shown : 'early'), { once: true });

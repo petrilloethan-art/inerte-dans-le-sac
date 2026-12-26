@@ -1,7 +1,7 @@
 // Affichage de la course sur la TV : une vue par joueur (1 à 4), côte à côte.
 // Le moteur 3D et la carte ne sont créés qu'une fois, puis réutilisés à chaque course.
 import * as THREE from '/three.module.js';
-import { merge, buildRide } from '/rides.js';
+import { merge, buildRide, DRINK } from '/rides.js';
 import { buildWorld, cowParts } from '/valais3d.js';
 const C = window.circuit(), K = window.KartRace, { L } = C, TAU = Math.PI * 2, HP = Math.PI / 2;
 const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -29,6 +29,9 @@ function createStage() {
   C.pads.forEach(o => { const g = new THREE.Group(); g.add(new THREE.Mesh(padG, padM)); scene.add(lay(g, o.s, o.x, 0.13)); });
   C.ramps.forEach(o => { const w = 9, sh = new THREE.Shape([[-3.4, 0], [2.6, 1.55], [2.6, 0]].map(q => new THREE.Vector2(...q))), g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2).rotateY(-HP), m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: '#a97a4a' })), top = new THREE.Mesh(new THREE.PlaneGeometry(w - 1, 5.9).rotateX(-HP).rotateY(Math.PI), padM), G = new THREE.Group(); top.position.set(0, 0.83, -0.4); top.rotation.x = -0.253; m.castShadow = m.receiveShadow = true; G.add(m, top); scene.add(lay(G, o.s, o.x, 0.02)); });
 
+  // Plaques pièges : chevrons à l'envers, violet sombre
+  const trap = paint(256, 256, (g, w) => { g.fillStyle = '#5b3f7a'; g.fillRect(0, 0, w, w); g.fillStyle = '#e8c7ff'; for (const y of [18, 98, 178]) { g.beginPath(); g.moveTo(w / 2, y + 62); g.lineTo(w - 28, y + 2); g.lineTo(w - 28, y - 26 + 56); g.lineTo(w / 2, y + 62 + 28 - 56 + 56); g.lineTo(28, y + 30); g.lineTo(28, y + 2); g.fill(); } }), trapM = new THREE.MeshBasicMaterial({ map: trap, polygonOffset: true, polygonOffsetFactor: -2 }), trapG = new THREE.PlaneGeometry(4.8, 5.4).rotateX(-HP).rotateY(Math.PI);
+  C.slows.forEach(o => { const g = new THREE.Group(); g.add(new THREE.Mesh(trapG, trapM)); scene.add(lay(g, o.s, o.x, 0.13)); });
   // Caisses à objets, tonneaux, vaches
   const q = paint(128, 128, g => { const l = g.createLinearGradient(0, 0, 128, 128); l.addColorStop(0, '#6fb2d6'); l.addColorStop(0.5, '#9a86c9'); l.addColorStop(1, '#d98fa8'); g.fillStyle = l; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#fffaf0'; g.lineWidth = 9; g.strokeRect(5, 5, 118, 118); g.fillStyle = '#fffaf0'; g.font = '700 92px "Barlow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 64, 70); });
   const boxes = pool(box(2.3, 2.3, 2.3), new THREE.MeshBasicMaterial({ map: q, transparent: true, opacity: 0.94 }), C.boxes.length);
@@ -36,8 +39,10 @@ function createStage() {
   const cows = C.cows.map(() => { const m = new THREE.Mesh(merge(cowParts()), solid); m.receiveShadow = true; scene.add(m); return m; });
   // Objets lancés
   const bananas = pool(merge([[new THREE.TorusGeometry(0.75, 0.27, 8, 12, 2.5), '#f0c437', 0, 0.25, 0, 0, 0, 0.32], [ball(0.17), '#5f4520', 0.72, 0.5], [ball(0.17), '#5f4520', -0.78, 0.46]]), solid, 40);
-  const missiles = pool(merge([[tube(0.42, 0.42, 1.8), '#f1ede2', 0, 0, 0, HP], [new THREE.ConeGeometry(0.42, 0.9, 14), '#c2503f', 0, 0, 1.35, HP], ...[0, 1, 2, 3].map(i => [box(0.08, 0.8, 0.6), '#c2503f', Math.cos(i * HP) * 0.55, Math.sin(i * HP) * 0.55, -0.75, 0, 0, i * HP + HP])]), solid, 12);
-  const bombs = pool(merge([[ball(0.95), '#2c3238'], [tube(0.28, 0.32, 0.35), '#555c63', 0, 0.98], [tube(0.05, 0.05, 0.6), '#d9b27a', 0.1, 1.3, 0, 0, 0, -0.4], [ball(0.17), '#ffb347', 0.24, 1.6]]), solid, 12);
+  const beers = pool(merge([[tube(3, 3, 0.08, 26), '#e0a336', 0, 0.06], [tube(2, 2, 0.08, 20), '#ecb84e', 0.9, 0.08, 1.5], [tube(1.5, 1.5, 0.08, 18), '#e0a336', -1.9, 0.07, -1.4], ...[[0.4, 0.3], [-1, 0.9], [1.4, -0.8], [-0.5, -1.5], [1.1, 1.9]].map(([x, z]) => [ball(0.42), '#fff8ea', x, 0.12, z, 0, 0, 0, 1, 0.35, 1])]), solid, 16);
+  // Un bouchon de champagne et un verre de fendant volant
+  const missiles = pool(merge([[tube(0.5, 0.62, 1.1, 14), '#c9a06a', 0, 0, -0.1, HP], [tube(0.72, 0.72, 0.5, 14), '#b98d56', 0, 0, 0.6, HP], [ball(0.7), '#c9a06a', 0, 0, 0.8, 0, 0, 0, 1, 1, 0.6], [tube(0.64, 0.64, 0.14, 14), '#e2b64e', 0, 0, 0.1, HP]]), solid, 12);
+  const bombs = pool(merge(DRINK.fendant().map(p => { const z = [...p]; z[3] = (z[3] || 0) - 1.1; return z; })).scale(1.5, 1.5, 1.5), solid, 12);
 
   // Particules : fumée, neige, flammes, étincelles, confettis
   const MAX = 900, pg = new THREE.BufferGeometry(), pos = new Float32Array(MAX * 3), colr = new Float32Array(MAX * 4), size = new Float32Array(MAX), parts = Array.from({ length: MAX }, () => ({ t: 0 }));
@@ -56,7 +61,7 @@ function createStage() {
   const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 2600);
   // Une première image cachée : les matières et les ombres sont prêtes avant le départ, donc pas d'à-coup
   { const p = C.pos(-20, 0, 6); cam.position.set(p.x, p.y, p.z); const o = C.pos(20, 0, 3); cam.lookAt(o.x, o.y, o.z); cam.updateMatrixWorld(); renderer.setSize(320, 180, false); renderer.setViewport(0, 0, 320, 180); renderer.setScissor(0, 0, 320, 180); boxes.count = barrels.count = 1; const all = []; scene.traverse(q => { if (q.frustumCulled && q.isMesh) { q.frustumCulled = false; all.push(q); } }); renderer.render(scene, cam); all.forEach(q => { q.frustumCulled = true; }); }
-  return { canvas, renderer, world, scene, cam, lay, solid, boxes, barrels, cows, bananas, missiles, bombs, puff, flow, pm, parts, blobM, blobG, bubbleM, bubbleG, P };
+  return { canvas, renderer, world, scene, cam, lay, solid, boxes, barrels, cows, bananas, beers, missiles, bombs, puff, flow, pm, parts, blobM, blobG, bubbleM, bubbleG, P };
 }
 
 function nameTag(text) {
@@ -85,7 +90,7 @@ function drawMap(cv, race, racers, colorOf, me) {
 // racers : [{ id, name, look, bot, level }]. on.dash(liste) : à envoyer aux manettes ; on.end(classement) ; on.sound(événement)
 export function openRace(root, { racers, items, on }) {
   const race = K.make(racers), people = race.karts.filter(k => !k.bot).slice(0, 4), views = (people.length ? people : [null]).map((k, i) => ({ k, i })), n = views.length;
-  root.innerHTML = `<div class="race3d n${n}"><div class="cells">${views.map((v, i) => `<section style="--dot:${DOTS[i]}">${v.k ? `<header><b></b><span></span></header><div class="slot"><i></i></div><strong>${esc(racers[v.k.i].name)}</strong>` : ''}<canvas></canvas><p></p></section>`).join('')}</div>${n === 1 ? '<ol class="order"></ol>' : ''}<h1 class="call"></h1><div class="title"><h1>Grand Prix du Valais</h1><p>${C.LAPS} tours, ${(L / 1000).toFixed(1).replace('.', ',')} km par tour</p></div></div>`;
+  root.innerHTML = `<div class="race3d n${n}"><div class="cells">${views.map((v, i) => `<section style="--dot:${DOTS[i]}">${v.k ? `<header><b></b><span></span></header><div class="slot"><i></i></div><strong>${esc(racers[v.k.i].name)}</strong><em class="drift"></em><u class="style"></u>` : ''}<canvas></canvas><p></p></section>`).join('')}</div>${n === 1 ? '<ol class="order"></ol>' : ''}<h1 class="call"></h1><div class="title"><h1>Grand Prix du Valais</h1><p>${C.LAPS} tours, ${(L / 1000).toFixed(1).replace('.', ',')} km par tour</p></div></div>`;
   const wrap = root.firstElementChild, cells = [...wrap.querySelectorAll('section')], call = wrap.querySelector('.call'), order = wrap.querySelector('.order');
   const colorOf = k => { const v = views.find(o => o.k === k); return v ? DOTS[v.i] : '#8d989b'; };
   const S = preload(); let raf = 0, stopped = false, last = performance.now(), acc = 0, clock = 0, sent = new Map(), sendAt = 0, hudAt = 0, count = null, slow = 0, seenFrames = 0, ended = false;
@@ -106,24 +111,29 @@ export function openRace(root, { racers, items, on }) {
     race.karts.forEach(k => {
       const r = rigs[k.i], s = mid(k, a, 's'), x = mid(k, a, 'x'), psi = mid(k, a, 'psi'), h = mid(k, a, 'h'), e = ease(12, dt);
       C.pos(s, x, h, P); r.G.position.set(P.x, P.y, P.z); r.G.rotation.set(-P.slope, P.a, 0); r.w = { s, x, psi, h, px: P.x, py: P.y, pz: P.z, a: P.a };
-      const slide = k.spin ? 0 : k.st * (0.16 + k.charge * 0.2);
+      const slide = k.spin ? 0 : k.st * (k.slide ? 0.34 + k.charge * 0.13 : 0.14);
       r.yaw = lerp(r.yaw, -psi - slide, e); r.lean = lerp(r.lean, -k.st * r.ride.lean * 1.3 * Math.min(1, k.v / 20), e); r.pitch = lerp(r.pitch, h > 0 ? clamp(-k.vh * 0.03, -0.35, 0.35) : 0, ease(7, dt));
       r.ride.g.rotation.set(r.pitch, r.yaw + (k.spin ? (1 - k.spin / k.calm) * TAU * 2 : 0), 0); r.ride.tilt.rotation.z = r.lean; r.ride.tilt.position.y = h > 0 ? 0 : Math.sin(clock * 31 + k.i) * 0.025 * Math.min(1, k.v / 20);
       r.roll += k.v * dt; r.ride.wheels.forEach(w => { w.roll.rotation.x = r.roll / w.r; if (w.front) w.w.rotation.y = -k.st * 0.38; });
-      r.blob.position.y = 0.12 - h; r.blob.rotation.y = r.yaw; r.blob.scale.setScalar(1 + h * 0.06); r.bubble.visible = k.shield > 0 && (k.shield > 1.5 || Math.sin(clock * 22) > 0);
+      r.blob.position.y = 0.12 - h; r.blob.rotation.y = r.yaw; r.blob.scale.setScalar(1 + h * 0.06); r.bubble.visible = k.star > 0 && (k.star > 1.2 || Math.sin(clock * 26) > 0); if (r.bubble.visible) { S.bubbleM.color.setHSL((clock * 1.4) % 1, 0.9, 0.6); r.bubble.scale.setScalar(1 + Math.sin(clock * 12) * 0.04); }
       // Effets
       const sin = Math.sin(P.a + r.yaw), cos = Math.cos(P.a + r.yaw), rear = (side, back, y, o) => S.puff(P.x - sin * back + cos * side, P.y + y, P.z - cos * back - sin * side, o), chance = f => Math.random() < f * dt;
       if (k.boost > 0 && race.t > 0) for (const e of [-0.6, 0.6]) { if (chance(70)) rear(e, 3, 1.1, { c: '#ff9d3c', s: 1.1, life: 0.22, v: 1, up: 1, a: 0.95, grow: -2 }); if (chance(40)) rear(e, 3.3, 1.1, { c: '#ffe39a', s: 0.7, life: 0.16, v: 0.5, a: 1, grow: -1 }); }
+      if (k.star && chance(60)) rear((Math.random() - 0.5) * 4, Math.random() * 3 - 1, 0.6 + Math.random() * 3, { c: ['#ffe08a', '#ff9ad0', '#9fe0ff', '#b8ffb0'][Math.random() * 4 | 0], s: 0.6, life: 0.5, v: 1.5, up: 2, a: 1, grow: -0.4 });
+      if (k.magnet && chance(60)) for (const e of [-1.2, 1.2]) rear(e, 3, 1.2, { c: '#6fc0ff', s: 0.9, life: 0.3, v: 0.6, up: 0.5, a: 0.9, grow: -1.5 });
+      if (k.slow && chance(30)) rear((Math.random() - 0.5) * 3, 0, 3.4, { c: '#b48ae0', s: 0.8, life: 0.7, v: 0.8, up: 0.4, a: 0.7, g: 5, grow: 0.3 });
       const snow = C.place(s) === 'col', off = Math.abs(x) > C.HALF;
       if (!h && k.v > 12 && (off || snow) && chance(26)) rear((Math.random() - 0.5) * 3, 2.4, 0.3, { c: snow ? '#ffffff' : '#a48f63', s: 1.2, life: 0.55, v: 1.6, up: 2.4, a: 0.55, grow: 3.4 });
-      if (k.charge > 0.25 && !h) for (const e of [-1.5, 1.5]) if (chance(38)) rear(e, 2, 0.2, { c: k.charge >= 1 ? '#ffb13d' : '#9fd6ff', s: 0.45, life: 0.24, v: 2.4, up: 3, a: 1, g: 9, grow: 0 });
+      if (k.slide && !h) for (const e of [-1.5, 1.5]) if (chance(24)) rear(e, 2.1, 0.3, { c: '#e6e1d6', s: 1.2, life: 0.6, v: 1.4, up: 1, a: 0.5, grow: 3.2 });
+      if ((k.slide || k.charge > 0.5) && !h) for (const e of [-1.5, 1.5]) if (chance(44)) rear(e, 2, 0.2, { c: k.charge >= 2 ? '#c77dff' : k.charge >= 1 ? '#ffb13d' : '#9fd6ff', s: 0.45, life: 0.24, v: 2.4, up: 3, a: 1, g: 9, grow: 0 });
       if (k.spin && chance(30)) rear(0, 0, 0.4, { c: '#dcd6ca', s: 1.4, life: 0.5, v: 2.5, up: 1, a: 0.5, grow: 3 });
     });
     C.boxes.forEach((o, i) => { const on = race.boxes[i] <= race.t, k = on ? Math.min(1, (race.t - race.boxes[i]) * 4) : 0; C.pos(o.s, o.x, 1.9 + Math.sin(clock * 2.2 + i) * 0.18, Q); S.boxes.setMatrixAt(i, m4.compose(v1.set(Q.x, Q.y, Q.z), qt.setFromEuler(eu.set(0.5, clock * 1.3 + i, 0.35, 'YXZ')), new THREE.Vector3(k, k, k))); }); S.boxes.count = C.boxes.length; S.boxes.instanceMatrix.needsUpdate = true;
     let nb = 0; C.barrels.forEach((o, i) => { if (race.barrels[i] <= race.t) spotAt(S.barrels, nb++, o.s, o.x, 0, i); }); S.barrels.count = nb; S.barrels.instanceMatrix.needsUpdate = true;
-    S.cows.forEach((m, i) => { const o = C.cows[i], x = C.cowX(o, t), dir = Math.sign(C.cowX(o, t + 0.05) - x); S.lay(m, o.s, x, Math.abs(Math.sin(t * 7)) * 0.12); m.rotation.y += -dir * HP; });
+    S.cows.forEach((m, i) => { const o = C.cows[i], x = C.cowX(o, t), dir = Math.sign(C.cowX(o, t + 0.05) - x); S.lay(m, o.s, x, Math.abs(Math.sin(t * 13 + i)) * 0.42); m.rotation.y += -dir * HP; m.rotation.x += Math.sin(t * 13 + i) * 0.13; if (Math.random() < 0.25) { C.pos(o.s, x - dir * 1.8, 0.3, Q); S.puff(Q.x, Q.y, Q.z, { c: '#cbb48e', s: 1.1, life: 0.5, v: 1, up: 1.2, a: 0.5, grow: 2 }); } });
     const fill = (mesh, list, f) => { list.slice(0, mesh.instanceMatrix.count).forEach((o, i) => f(o, i)); mesh.count = Math.min(list.length, mesh.instanceMatrix.count); mesh.instanceMatrix.needsUpdate = true; };
     fill(S.bananas, race.bananas, (o, i) => spotAt(S.bananas, i, o.s, o.x, 0.15, o.id));
+    fill(S.beers, race.beers, (o, i) => spotAt(S.beers, i, o.s, o.x, 0.02, o.id));
     fill(S.missiles, race.missiles, (o, i) => { spotAt(S.missiles, i, o.s, o.x, 1.2); if (Math.random() < 0.7) { C.pos(o.s - 1.6, o.x, 1.2, Q); S.puff(Q.x, Q.y, Q.z, { c: '#e9e4d8', s: 0.8, life: 0.4, v: 0.4, up: 0.4, a: 0.6 }); } });
     fill(S.bombs, race.bombs, (o, i) => spotAt(S.bombs, i, o.s, o.x, o.h || 0, 0, race.t * 6));
     S.flow(dt); S.world.update(clock); S.scene.updateMatrixWorld();
@@ -170,9 +180,10 @@ export function openRace(root, { racers, items, on }) {
       const k = v.k, [b, sp, slot, msg] = [c.querySelector('header b'), c.querySelector('header span'), c.querySelector('.slot'), c.querySelector('p')];
       if (set(b, k.rank)) { b.innerHTML = `${k.rank}<small>${k.rank === 1 ? 'er' : 'e'}</small>`; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
       const lap = race.lap(k); if (set(sp, lap)) sp.textContent = lap === race.laps ? 'Dernier tour' : `Tour ${lap} / ${race.laps}`;
-      const it = k.roll > 0 ? 'roll' + Math.floor(clock * 14) : k.item || ''; if (set(slot, it)) { slot.firstChild.textContent = k.roll > 0 ? ROLL[Math.floor(clock * 14) % ROLL.length] : it ? NAMES[it] : ''; slot.classList.toggle('full', !!k.item); }
-      const by = racers[k.by]?.name, m = k.done !== null ? `Arrivé ${k.rank}${k.rank === 1 ? 'er' : 'e'} !` : k.away ? 'Téléphone déconnecté : un robot conduit' : k.spin ? (by ? `${by} t’a eu !` : 'Aïe !') : race.missiles.some(o => o.foe === k.i) ? 'Missile derrière toi !' : '';
-      if (set(msg, m)) msg.textContent = m; c.classList.toggle('done', k.done !== null);
+      const it = k.roll > 0 ? 'roll' + Math.floor(clock * 14) : k.item || ''; if (set(slot, it + (k.item === 'triple' ? k.count : ''))) { slot.firstChild.textContent = k.roll > 0 ? ROLL[Math.floor(clock * 14) % ROLL.length] : it ? NAMES[it] : ''; slot.dataset.n = k.item === 'triple' && k.count > 1 ? k.count : ''; slot.classList.toggle('full', !!k.item); }
+      const by = racers[k.by]?.name, m = k.done !== null ? `Arrivé ${k.rank}${k.rank === 1 ? 'er' : 'e'} !` : k.away ? 'Téléphone déconnecté : un robot conduit' : k.spin ? (by ? `${by} t’a eu !` : 'Aïe !') : k.star ? 'INVINCIBLE !' : k.slow ? (by ? `Ralenti par ${by}` : 'Ralenti…') : race.missiles.some(o => o.foe === k.i) ? 'Un bouchon te poursuit !' : '';
+      if (set(msg, m)) msg.textContent = m;
+      const dr = c.querySelector('.drift'), hot = k.slide && k.pts > 2, dv = hot ? `+${Math.round(k.pts)}` : v.flash && clock < v.flash.t ? v.flash.v : ''; if (set(dr, dv)) dr.textContent = dv; dr.classList.toggle('hot', hot); dr.dataset.n = Math.floor(k.charge); dr.classList.toggle('bad', !hot && v.flash?.bad === true); const sty = c.querySelector('.style'); if (set(sty, k.style)) sty.textContent = k.style ? `Dérapage ${k.style}` : ''; c.classList.toggle('done', k.done !== null);
     });
     if (order) { const list = race.ranking(), sig = list.map(k => k.i + (k.done !== null ? 'f' : '')).join(); if (set(order, sig)) order.innerHTML = list.map((k, i) => `<li class="${k.bot ? '' : 'me'}"><b>${i + 1}</b>${face(racers[k.i].look)}<span>${esc(racers[k.i].name)}</span>${k.done !== null ? '🏁' : ''}</li>`).join(''); }
     wrap.classList.toggle('intro', race.t < -3.6);
@@ -185,10 +196,10 @@ export function openRace(root, { racers, items, on }) {
     if (out.length || now > sendAt) { sendAt = now + 2000; on.dash(out, race.results()); }
   }
   function react(e) {
-    const view = views.find(v => v.k && v.k.i === e.k); if (view && ['hit', 'bump', 'crash', 'land'].includes(e.type)) view.shake = Math.max(view.shake, { hit: 1, crash: 0.8, bump: 0.5, land: 0.35 }[e.type]);
+    const view = views.find(v => v.k && v.k.i === e.k); if (view && e.type === 'drift') view.flash = { v: `Dérapage +${e.v}`, t: clock + 1.3 }; if (view && e.type === 'lost') view.flash = { v: 'Perdu !', t: clock + 1.1, bad: true }; if (view && ['hit', 'bump', 'crash', 'land'].includes(e.type)) view.shake = Math.max(view.shake, { hit: 1, crash: 0.8, bump: 0.5, land: 0.35 }[e.type]);
     if (S) {
       const at = (s, x, y) => C.pos(s, x, y, Q), w = e.k !== null && e.k !== undefined ? rigs[e.k]?.w : null;
-      if (e.type === 'boom') { at(e.s, e.x, 1); const b = e.big ? 1.5 : 1; S.puff(Q.x, Q.y, Q.z, { c: '#ff8b3a', n: 26 * b, s: 2.6 * b, life: 0.5, v: 8 * b, up: 9, a: 0.95, grow: 3 }); S.puff(Q.x, Q.y, Q.z, { c: '#ffe08a', n: 14, s: 1.8, life: 0.32, v: 10, up: 8, a: 1 }); S.puff(Q.x, Q.y, Q.z, { c: '#5b5650', n: 16, s: 2.8, life: 1.2, v: 4, up: 6, a: 0.5, grow: 4 }); }
+      if (e.type === 'boom') { at(e.s, e.x, 1); const b = e.big ? 1.5 : 1; S.puff(Q.x, Q.y, Q.z, { c: e.big ? '#f2e27a' : '#ff8b3a', n: 26 * b, s: 2.6 * b, life: 0.5, v: 8 * b, up: 9, a: 0.95, grow: 3 }); S.puff(Q.x, Q.y, Q.z, { c: '#ffe08a', n: 14, s: 1.8, life: 0.32, v: 10, up: 8, a: 1 }); S.puff(Q.x, Q.y, Q.z, { c: e.big ? '#dcecf2' : '#5b5650', n: 16, s: 2.8, life: 1.2, v: 4, up: 6, a: 0.5, grow: 4 }); }
       else if (e.type === 'crash') { const o = C.barrels[e.i]; at(o.s, o.x, 1.2); S.puff(Q.x, Q.y, Q.z, { c: '#a87545', n: 20, s: 0.8, life: 0.8, v: 8, up: 11, a: 1, g: 24, grow: 0 }); }
       else if (e.type === 'box') { const o = C.boxes[e.i]; at(o.s, o.x, 2); for (const c of ['#6fb2d6', '#d98fa8', '#fffaf0']) S.puff(Q.x, Q.y, Q.z, { c, n: 7, s: 0.6, life: 0.5, v: 7, up: 6, a: 1, g: 12, grow: 0 }); }
       else if (w && e.type === 'bump') S.puff(w.px, w.py + 0.8, w.pz, { c: '#ffd27a', n: 10, s: 0.4, life: 0.3, v: 6, up: 5, a: 1, g: 14, grow: 0 });

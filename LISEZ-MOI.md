@@ -24,10 +24,15 @@ Touche « Un seul jeu » sur la TV ou sur le téléphone du meneur, puis choisis
 - À plusieurs : vous jouez entre vous, sans robots.
 - Sans téléphone : « Jouer sur cet ordinateur », sous le QR code. Aux karts : flèches gauche et droite, espace pour lancer l'objet.
 
+## Les arènes
+Treize jeux où tout le monde joue en même temps sur la TV, dix joueurs au plus ; les autres parient. Le téléphone devient un joystick (pouce gauche) et un bouton (pouce droit). Sur un ordinateur : flèches ou ZQSD, et espace.
+Des verres apparaissent sur le terrain : abricotine (vitesse), williamine (plus gros et plus fort), fendant (les autres marchent de travers), menthe à l'eau (soigne).
+
 ## Les karts
 La course s'affiche uniquement sur la TV, en 1, 2, 3 ou 4 vues. Les téléphones sont des manettes : gauche, droite, objet.
 - Plus de 4 joueurs : 4 courent, les autres parient, puis on tourne.
-- Tenir un virage charge un petit turbo ; il part quand on relâche.
+- Tenir un virage fait déraper : on va plus vite, on gagne jusqu'à 400 points, et un turbo part quand on relâche. Toucher le mur fait perdre les points en cours.
+- Objets : abricotine (turbo), williamine (triple turbo), génépi (invincible), fil de raclette (rattrape le joueur de devant), verre de fendant (se lance), bouchon de champagne (poursuit), banane, flaque de bière et menthe à l'eau (ralentissent). Au sol : plaques orange pour accélérer, plaques violettes à éviter.
 - La TV calcule la 3D : branche-la sur un ordinateur, pas sur le navigateur intégré d'une télé.
 - Si un téléphone se coupe, un robot conduit jusqu'à son retour.
 
@@ -43,10 +48,11 @@ Pour essayer une partie complète : « Ajouter des faux joueurs.bat ».
 
 L'offre gratuite s'endort après 15 minutes sans visite et met environ une minute à se réveiller : ouvre la page un peu avant la soirée.
 Les parties vivent en mémoire. Si le serveur redémarre, la page de la TV restaure la partie : garde-la ouverte.
-Pour une mise à jour : dans GitHub, « Add file », « Upload files », glisse les fichiers modifiés. Render redéploie tout seul.
+Pour une mise à jour : dans GitHub, « Add file », « Upload files », glisse tout le contenu du nouveau dossier (les fichiers du même nom sont remplacés), puis « Commit changes ». Render redéploie tout seul en quelques minutes.
 
 ## Modifier les questions
 - lib/soiree.js : questions de soirée et gages du dernier
+- lib/creatif.js : mots à dessiner, mots à mimer, phrases des punchlines
 - lib/pimente.js : questions pimentées, trois niveaux
 
 ## Vérifier après une modification

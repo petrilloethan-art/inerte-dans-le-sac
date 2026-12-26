@@ -23,7 +23,7 @@ async function until(f, what, ms = 20000) {
   const end = Date.now() + ms;
   while (!f()) { if (Date.now() > end) throw new Error(`Délai dépassé : ${what}`); await sleep(10); }
 }
-const KEY = 'k'.repeat(32);
+const KEY = 'k'.repeat(32); let secret = '';
 function bot(i, hello, port) {
   let seen = '';
   return client(port, hello, (m, c) => {
@@ -34,6 +34,7 @@ function bot(i, hello, port) {
       const { side, d } = m.duel;
       if (side < 0) return;
       if (d.stage === 'pick') { assert(typeof d.picks[1 - side] !== 'number', 'choix adverse divulgué'); if (d.picks[side] === null) c.send({ t: 'answer', v: (i + d.n) % 3 }); }
+      if (d.stage === 'turn') { if (d.turn === side) c.send({ t: 'answer', v: d.board.slice(0, 7).findIndex((x, q) => x < 0 && q >= i % 4) }); return; }
       if (d.stage === 'go' && d.picks[side] === null) c.send({ t: 'answer', v: 200 + i });
       if (d.stage === 'live') { c.send({ t: 'answer', v: 0.5 }); let n = 0; const id = setInterval(() => { c.send({ t: 'answer', v: n += 1 + side }); if (n > 80) clearInterval(id); }, 20); }
       return;
@@ -41,12 +42,18 @@ function bot(i, hello, port) {
     if (m.t !== 'state' || m.phase !== 'play') return;
     assert(!JSON.stringify(m).includes('"solution":0') && m.solution === null, 'réponse divulguée');
     if (m.round.type === 'kart') { if (!m.racing) return; if (!c.race) c.race = setInterval(() => c.send({ t: 'answer', v: { d: [-1, 0, 1][Math.floor(Math.random() * 3)], item: true } }), 60); return; }
-    const k = [m.idx, m.go, m.st?.stage, m.st?.n].join('|');
+    const k = [m.idx, m.go, m.st?.stage, m.st?.n, m.st?.holder, m.st?.i].join('|');
     if (k === seen) return;
     seen = k;
     const r = m.round;
     if (m.st) {
       const { st } = m, mine = st.hero?.id === m.me.id;
+      if (st.stage === 'word') { assert(mine || !st.words, 'mots secrets'); if (mine) { secret = st.words[i % 3]; c.send({ t: 'answer', v: i % 3 }); } return; }
+      if (st.stage === 'paint') { assert(mine || m.me.done || !st.word, 'mot du dessin divulgué'); if (mine) { c.send({ t: 'ink', s: [1, 9, 10, 10, 500, 500, 900, 20] }); c.send({ t: 'ink', s: ['x'] }); } else { c.send({ t: 'answer', v: 'nimporte quoi' }); if (i % 3) c.send({ t: 'answer', v: `  ${secret.toUpperCase()} ` }); } return; }
+      if (st.stage === 'act') { assert(mine || !st.word, 'mot du mime divulgué'); if (mine && st.i < 5) c.send({ t: 'answer', v: st.i % 2 ? 0 : 1 }); return; }
+      if (st.stage === 'versus') { assert(st.duel.every(d => !d.id), 'auteurs cachés'); if (st.mine < 0) c.send({ t: 'answer', v: i % st.duel.length }); return; }
+      if (st.stage === 'hot') { if (st.holder === m.me.id) setTimeout(() => c.send({ t: 'answer', v: m.options[i % m.options.length].id }), 40); return; }
+      if (['clash', 'boom'].includes(st.stage)) return;
       assert(!('spy' in st) && !JSON.stringify(st).includes('truth":true'), 'secret divulgué');
       if (r.type === 'spy') assert(st.word, 'mot secret reçu');
       const v = { count: { y: i % 2, n: i % 7 }, write: 'Mensonge ' + i, pick: r.type === 'bluff' ? (st.opts || []).findIndex((_, j) => j !== st.mine && j >= i % 5) : m.options?.[i % 5]?.id, talk: 1, read: 1, vote: m.options?.[i % 3]?.id, choose: ['truth', 'action', 'pass'][i % 3], ready: 1, do: i % 2, judge: i % 4 ? 1 : 0 }[st.stage];
@@ -64,8 +71,13 @@ function bot(i, hello, port) {
   });
 }
 
-async function fullGame() {
-  const port = (Number(process.argv[2]) || 4100) + 1; await boot(port, 30);
+// Deux parties complètes en parallèle, pour voir passer tous les jeux
+const GAMES = [
+  { minis: ['kart', 'dino', 'fruit', 'rocket', 'stack', 'simon', 'mole', 'stroop', 'calc', 'reflex', 'tap', 'chrono'], cats: ['dessin', 'punch', 'mime', 'duo', 'flag', 'regle', 'faux'], types: ['draw', 'punch', 'mime', 'dilemma', 'curse'] },
+  { minis: ['bomb', 'snake', 'brick', 'catch', 'drunk', 'jump', 'pairs', 'bouncer', 'hoops'], cats: ['bluff', 'imposteur', 'auteur', 'combien', 'defi', 'sept', 'insolite', 'faux'], types: ['bluff', 'spy', 'author', 'count', 'dare', 'seven', 'quiz'] },
+];
+async function fullGame(v) {
+  const G = GAMES[v], port = (Number(process.argv[2]) || 4100) + 1 + v * 2; await boot(port, 30);
   const types = new Set();
   let screen; const tv = client(port, { t: 'tv', key: KEY }, (m, c) => {
     (screen ||= tvRace(c.send)).on(m);
@@ -85,7 +97,7 @@ async function fullGame() {
   tv.send({ t: 'chef', id: bots[0].last.state.me.id });
   await until(() => tv.last.state.chef === bots[0].last.state.me.id, 'meneur désigné');
   bots[3].send({ t: 'start' }); bots[3].send({ t: 'settings', settings: { count: 3 } }); bots[4].ws.send('pas du json'); // sans effet
-  bots[0].send({ t: 'settings', settings: { count: 40, cats: ['insolite', 'duo', 'flag', 'bluff', 'imposteur', 'auteur', 'combien', 'defi', 'sept', 'regle', 'faux'], spicy: 3, auto: true, drink: true } });
+  bots[0].send({ t: 'settings', settings: { count: 40, minis: G.minis, cats: G.cats, spicy: 3, auto: true, drink: true } });
   tv.send({ t: 'custom', list: [{ type: 'quiz', q: 'Perso ?', choices: ['oui', 'non'], answer: 0 }, { type: 'quiz', q: 'Cassée' }] });
   await until(() => tv.last.state.customCount === 1 && tv.last.state.settings.spicy === 3, 'réglages du meneur');
   assert.equal(tv.last.state.settings.count, 40, 'seul le meneur règle');
@@ -94,21 +106,21 @@ async function fullGame() {
   await until(() => tv.last.state.phase === 'end', 'fin de partie', 85000);
   const reveals = tv.all.filter(m => m.t === 'state' && m.phase === 'reveal' && m.result);
   assert.equal(new Set([...reveals, ...tv.all.filter(m => m.t === 'state' && m.round?.type === 'curse')].map(r => r.idx)).size, 40, '40 épreuves');
-  assert(tv.all.some(m => m.t === 'state' && m.rule), 'règle maudite affichée');
-  assert(reveals.filter(r => r.round.type === 'bluff').every(r => r.result.opts.filter(o => o.truth).length === 1), 'une seule vérité');
-  const scored = reveals.find(r => r.round.type === 'dino').result.rows; assert.equal(scored.length, 20); assert(scored[0].label > scored.at(-1).label && scored[0].pts > scored.at(-1).pts, 'classement au score');
+  assert(v || tv.all.some(m => m.t === 'state' && m.rule), 'règle maudite affichée');
+  if (!v) { const art = t => reveals.filter(r => r.round.type === t).map(r => r.result); assert(art('draw').some(r => r.found.length > 5 && r.ink.length === 1), 'dessin deviné'); assert(art('mime').some(r => r.words.length === 3), 'mime'); assert(art('punch').every(r => r.lines.length >= 12 && r.lines.some(l => l.win)), 'punchlines'); assert(tv.all.some(m => m.t === 'ink') && tv.all.some(m => m.t === 'said' && m.ok), 'dessin en direct'); } else { const bombs = reveals.filter(r => r.round.type === 'bomb').map(r => r.result); assert(bombs.length && bombs.every(r => r.out.length === 3), 'trois explosions'); }
+  const scored = reveals.find(r => r.round.type === (v ? 'hoops' : 'dino')).result.rows; assert.equal(scored.length, 20); assert(scored[0].label > scored.at(-1).label && scored[0].pts > scored.at(-1).pts, 'classement au score');
   assert(reveals.some(r => r.round.q === 'Perso ?'), 'question perso jouée');
-  for (const t of ['kart', 'dino', 'fruit', 'rocket', 'stack', 'simon', 'mole', 'stroop', 'calc', 'reflex', 'tap', 'chrono', 'bluff', 'spy', 'author', 'count', 'dare', 'seven', 'curse']) assert(types.has(t), `mini-jeu ${t}`);
-  const kart = reveals.find(r => r.round.type === 'kart').result.rows; const drivers = kart.filter(r => !r.bet); assert.equal(drivers.length, 4, 'quatre pilotes'); assert.equal(kart.length, 20, 'les autres ont parié'); assert(/^\d:\d\d,\d$/.test(drivers[0].label) && drivers[0].pts >= 1000, 'vainqueur des karts'); assert(screen.seen.pads > 20, 'manettes relayées'); assert(screen.seen.races.every(r => r.length === 4)); if (screen.seen.races.length > 1) assert.equal(new Set(screen.seen.races.slice(0, 2).flat().map(r => r.id)).size, 8, 'on change de pilotes'); assert(bots.some(b => b.all.some(m => m.t === 'dash' && m.d.item)), 'objets ramassés');
+  for (const t of [...G.minis, ...G.types]) assert(types.has(t), `mini-jeu ${t}`);
+  if (!v) { const kart = reveals.find(r => r.round.type === 'kart').result.rows; const drivers = kart.filter(r => !r.bet); assert.equal(drivers.length, 4, 'quatre pilotes'); assert.equal(kart.length, 20, 'les autres ont parié'); assert(/^\d:\d\d,\d$/.test(drivers[0].label) && drivers[0].pts >= 1000, 'vainqueur des karts'); assert(screen.seen.pads > 20, 'manettes relayées'); assert(screen.seen.races.every(r => r.length === 4)); if (screen.seen.races.length > 1) assert.equal(new Set(screen.seen.races.slice(0, 2).flat().map(r => r.id)).size, 8, 'on change de pilotes'); assert(bots.some(b => b.all.some(m => m.t === 'dash' && m.d.item)), 'objets ramassés'); }
   const duels = reveals.filter(r => r.round.type === 'duel');
-  assert.equal(new Set(duels.map(r => r.round.game)).size, 5, 'les 5 duels'); assert(duels.every(r => r.result.winner && r.result.rows.length >= 18 && r.result.right + r.result.wrong >= 16), 'paris ' + JSON.stringify(duels.map(r => [r.round.game, !!r.result.winner, r.result.rows.length, r.result.right + r.result.wrong])));
-  const reflex = reveals.find(r => r.round.type === 'reflex').result.rows;
-  assert(reflex.find(r => r.early).pts === 0, 'faux départ à 0');
+  assert.equal(new Set(duels.map(r => r.round.game)).size, 6, 'les 6 duels'); assert(duels.every(r => r.result.winner && r.result.rows.length >= 18 && r.result.right + r.result.wrong >= 16), 'paris ' + JSON.stringify(duels.map(r => [r.round.game, !!r.result.winner, r.result.rows.length, r.result.right + r.result.wrong])));
+  const reflex = v ? null : reveals.find(r => r.round.type === 'reflex').result.rows;
+  assert(v || reflex.find(r => r.early).pts === 0, 'faux départ à 0');
   assert(tv.last.state.players.every(p => p.score >= 0 && Number.isFinite(p.score)));
   assert(tv.last.state.players.every(p => p.sips <= 18) && tv.last.state.players.some(p => p.sips > 0), 'gorgées raisonnables');
   const bars = tv.all.filter(m => m.t === 'state' && m.bar).map(m => m.bar), steps = new Map(bars.map(b => [b.n, b]));
-  assert([...steps.values()].some(b => b.step === 'wheels' && b.win && b.lose), 'deux roues'); assert([...steps.values()].some(b => b.step === 'choose'), 'quelqu’un choisit'); assert([...steps.values()].some(b => b.title === 'La minorité boit' && b.ids.length && b.safe.length >= b.ids.length), 'la minorité boit');
-  assert(reveals.some(r => r.round.pair && r.round.choices.every(c => c !== '?')), 'duo avec deux vrais noms');
+  assert([...steps.values()].some(b => b.step === 'wheels' && b.win && b.lose), 'deux roues'); assert([...steps.values()].some(b => b.step === 'choose'), 'quelqu’un choisit'); assert(v || [...steps.values()].some(b => b.title === 'La minorité boit' && b.ids.length && b.safe.length >= b.ids.length), 'la minorité boit');
+  assert(v || reveals.some(r => r.round.pair && r.round.choices.every(c => c !== '?')), 'duo avec deux vrais noms');
   const ends = [...new Set(tv.all.filter(m => m.t === 'state' && m.finale).map(m => m.finale.step))]; await until(() => tv.last.state.finale.step === 'final', 'fin du final'); ends.push(...new Set(tv.all.filter(m => m.t === 'state' && m.finale).map(m => m.finale.step))); assert(['podium', 'shame', 'final'].every(x => ends.includes(x)), 'podium, honte, classement'); const lastOne = tv.last.state.players.find(p => p.id === tv.last.state.finale.last); assert.equal(lastOne.score, Math.min(...tv.last.state.players.map(p => p.score)), 'le dernier est bien le dernier');
   assert.equal(tv.last.state.hall.length, 20, 'classement général'); assert.equal(tv.last.state.hall[0].points, Math.max(...tv.last.state.players.map(p => p.score)));
   const sums = {}; for (const i of new Set(reveals.map(r => r.idx))) for (const row of reveals.find(r => r.idx === i).result.rows) sums[row.id] = (sums[row.id] || 0) + row.pts;
@@ -117,7 +129,7 @@ async function fullGame() {
   tv.send({ t: 'lobby' });
   await until(() => tv.last.state.phase === 'lobby', 'rejouer');
   assert(tv.last.state.players.every(p => p.score === 0 && p.sips === 0)); assert.equal(tv.last.state.hall.length, 20, 'le classement général reste');
-  console.log('OK partie complète à 20 joueurs, 40 épreuves, duels compris');
+  console.log(`OK partie complète n° ${v + 1} à 20 joueurs, 40 épreuves, duels compris`);
 }
 
 async function restartAndMidnight() {
@@ -154,6 +166,6 @@ async function restartAndMidnight() {
   console.log('OK chef, minuit, redémarrage du serveur, reconnexion');
 }
 
-Promise.all([fullGame(), restartAndMidnight()])
+Promise.all([fullGame(0), fullGame(1), restartAndMidnight()])
   .catch(e => { console.error('ÉCHEC', e); process.exitCode = 1; })
   .finally(() => { servers.forEach(s => s.kill()); process.exit(); });

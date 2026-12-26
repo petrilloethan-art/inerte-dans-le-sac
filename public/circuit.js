@@ -52,10 +52,12 @@ function build() {
   const boxes = [['village', 0.52], ['vignes', 0.5], ['foret', 0.2], ['col', 0.3], ['alpage', 0.2], ['verger', 0.15]].flatMap(([p, f]) => row(inside(p, f), [-7.2, -2.4, 2.4, 7.2]));
   const pads = [['village', 0.8, 4], ['vignes', 0.24, -4], ['vignes', 0.86, 4.5], ['foret', 0.55, 0], ['tunnel', 0.5, 0], ['lac', 0.42, -4.5], ['verger', 0.75, 4]].map(([p, f, x]) => ({ s: inside(p, f), x }));
   const ramps = [['foret', 0.86, 0], ['col', 0.62, 0], ['lac', 0.72, 0]].map(([p, f, x]) => ({ s: inside(p, f), x }));
+  // Plaques pièges : elles ralentissent, souvent juste à côté d'une plaque turbo
+  const slows = [['village', 0.8, -3.5], ['vignes', 0.24, 3], ['vignes', 0.59, -6], ['foret', 0.55, 6.8], ['foret', 0.55, -6.8], ['col', 0.42, 3.5], ['tunnel', 0.5, 6.8], ['tunnel', 0.5, -6.8], ['lac', 0.42, 3], ['verger', 0.75, -3.5]].map(([p, f, x]) => ({ s: inside(p, f), x }));
   const barrels = [['vignes', 0.12, 5], ['vignes', 0.135, -5.5], ['vignes', 0.66, 0], ['foret', 0.4, -5], ['foret', 0.42, 5.5], ['foret', 0.68, 1], ['col', 0.13, 5], ['col', 0.15, -4], ['alpage', 0.62, -6], ['lac', 0.2, 4], ['lac', 0.215, -1], ['verger', 0.42, 6], ['verger', 0.44, -5.5]].map(([p, f, x]) => ({ s: inside(p, f), x }));
-  const cows = [['alpage', 0.42, 7, 0], ['alpage', 0.8, 9, 2], ['lac', 0.56, 8, 4]].map(([p, f, period, phase]) => ({ s: inside(p, f), period, phase }));
+  const cows = [['alpage', 0.42, 3.3, 0], ['alpage', 0.8, 4, 2], ['lac', 0.56, 3.6, 4], ['vignes', 0.4, 4.4, 1], ['verger', 0.58, 3.8, 3]].map(([p, f, period, phase]) => ({ s: inside(p, f), period, phase }));
   const cowX = (c, t) => Math.sin(t * 2 * Math.PI / c.period + c.phase) * 8;
-  return { L, N, step, X, Y, Z, K, TX, TZ, k, y, pos, HALF, WALL, LAPS, places, place, span, inside, tunnel, bridge, boxes, pads, ramps, barrels, cows, cowX, mod };
+  return { L, N, step, X, Y, Z, K, TX, TZ, k, y, pos, HALF, WALL, LAPS, places, place, span, inside, tunnel, bridge, boxes, pads, slows, ramps, barrels, cows, cowX, mod };
 }
 let cache = null;
 root.circuit = () => (cache ||= build());

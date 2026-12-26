@@ -11,6 +11,19 @@ function stage({ st, me, round, options }) {
 }
 for (let i = 0; i < Math.min(19, n); i++) {
   const ws = new WebSocket(url); let seen = '', taps = null, chosen = 0;
+  // Épreuves créatives : gribouille, écrit, mime, vote et se passe la bombe
+  const creative = m => {
+    const { st } = m, mine = st.hero?.id === m.me.id, send = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
+    if (st.stage === 'word') { if (mine) answer(Math.floor(Math.random() * 3), 2500); return true; }
+    if (st.stage === 'paint') {
+      clearInterval(taps); if (mine) { let a = 0, x = 500, y = 500; taps = setInterval(() => { const s = [Math.floor(a / 25) % 9, 12, x, y]; for (let q = 0; q < 6; q++) { a++; x = 500 + Math.cos(a / 6) * (120 + a); y = 480 + Math.sin(a / 6) * (90 + a * 0.8); if (a > 320) a = 0; s.push(Math.round(x), Math.round(y)); } send({ t: 'ink', s }); }, 90); }
+      else taps = setInterval(() => { if (Math.random() < 0.25) answer(pickOne(['une licorne', 'un kebab', 'mon ex', 'une patate', 'le Cervin', 'un slip', 'aucune idée', 'une vache', 'ta mère']), 0); }, 1500); return true;
+    }
+    if (st.stage === 'act') { if (mine) answer(Math.random() < 0.7 ? 1 : 0, 3500 + Math.random() * 3000); return true; }
+    if (st.stage === 'versus') { if (st.mine < 0) answer(Math.floor(Math.random() * st.duel.length), 2000 + Math.random() * 5000); return true; }
+    if (st.stage === 'hot') { if (st.holder === m.me.id && m.options?.length) answer(pickOne(m.options).id, 1400 + Math.random() * 2000); return true; }
+    return ['clash', 'boom'].includes(st.stage) || (st.stage === 'ready' && m.round.type === 'mime' && (mine && answer(1, 2000), true)) || (st.stage === 'write' && m.round.type === 'punch' && (answer(pickOne(['j’ai vomi dans son sac', 'ton haleine', 'un kebab froid et des regrets', 'demande à ma mère', 'il manquait un doigt', 'la honte, mais avec du fromage', 'mon foie a démissionné', 'trois Jägerbombs et un slip', 'le wifi était meilleur que lui']) + (i || ''), 2000 + Math.random() * 9000), true));
+  };
   const answer = (v, ms) => setTimeout(() => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'answer', v })), ms);
   ws.on('open', () => ws.send(JSON.stringify({ t: 'join', code, name: names[i], look: { ride: i % 5, rideC: i * 3 % 10, wheels: i * 2 % 5, held: i % 11, hat: i * 5 % 9, hatC: i % 10, glasses: i * 7 % 6, glassesC: i * 3 % 10, top: i % 7, topC: i * 3 % 10, pants: i % 6, pantsC: (i * 7 + 5) % 10, shoes: i % 5, shoesC: i * 9 % 10, hair: i * 4 % 7, hairC: i % 8, face: i % 5, skin: i * 5 % 6 } })));
   ws.on('message', d => {
@@ -20,6 +33,7 @@ for (let i = 0; i < Math.min(19, n); i++) {
     if (m.phase === 'bet' && m.duel && m.duel.side < 0 && m.duel.bet === null) setTimeout(() => ws.send(JSON.stringify({ t: 'bet', v: Math.random() < 0.6 ? 0 : 1 })), 1000 + Math.random() * 5000);
     if (m.phase === 'play' && m.duel) {
       const { side, d } = m.duel, k = d.stage + d.n; if (side < 0 || k === seen) return; seen = k; clearInterval(taps);
+      if (d.stage === 'turn') { if (d.turn === side) answer(pickOne([0, 1, 2, 3, 4, 5, 6].filter(c => d.board[c] < 0)), 900 + Math.random() * 1500); return; }
       if (d.stage === 'pick') answer(Math.floor(Math.random() * 3), 1000 + Math.random() * 2500);
       if (d.stage === 'go') { const v = 230 + Math.random() * 250; answer(v, v); }
       if (d.stage === 'live') { let c = 0; taps = setInterval(() => answer(m.round.game === 'pong' ? Math.random() : c += Math.floor(Math.random() * 3), 0), m.round.game === 'pong' ? 500 : 150); }
@@ -27,9 +41,12 @@ for (let i = 0; i < Math.min(19, n); i++) {
     }
     // Aux karts, le faux joueur garde le milieu de la route grâce à l'aide à la conduite, avec quelques coups de volant.
     if (m.phase === 'play' && m.round.type === 'kart') { if (m.racing && seen !== 'kart') { seen = 'kart'; clearInterval(taps); taps = setInterval(() => { answer({ d: [-1, 0, 0, 0, 1][Math.floor(Math.random() * 5)] }, 0); if (Math.random() < 0.15) answer({ item: true }, 0); }, 250); } return; }
+    // Arènes : il court un peu partout et appuie au hasard.
+    if (m.phase === 'play' && m.grid) { if (m.racing && seen !== 'arene') { seen = 'arene'; clearInterval(taps); taps = setInterval(() => { const a = Math.random() * 6.3; answer({ x: Math.cos(a), y: Math.sin(a), b: Math.random() < 0.5 }, 0); }, 450); } return; }
     if (m.phase !== 'play') { clearInterval(taps); seen = ''; return; }
-    const k = [m.idx, m.go, m.st?.stage, m.st?.n].join('|'); if (k === seen) return; seen = k;
+    const k = [m.idx, m.go, m.st?.stage, m.st?.n, m.st?.holder, m.st?.i].join('|'); if (k === seen) return; seen = k;
     const r = m.round, late = 1500 + Math.random() * 6000;
+    if (m.st && creative(m)) return;
     if (m.st) { const v = stage(m); if (v !== undefined && !m.me.done) answer(v, late); return; }
     if (r.type === 'quiz') answer(Math.floor(Math.random() * r.choices.length), late);
     if (r.type === 'never' || r.type === 'dilemma') answer(Math.random() < 0.1 ? 'pass' : Math.round(Math.random()), late);

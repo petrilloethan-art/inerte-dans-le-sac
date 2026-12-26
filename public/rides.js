@@ -78,7 +78,7 @@ const dome = (r, open) => new THREE.SphereGeometry(r, 22, 12, 0, Math.PI * 2, 0,
 const flat = (draw, d = 0.1) => { const s = new THREE.Shape(); draw(s); return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 8 }); };
 const heart = () => flat(s => { s.moveTo(0, -0.3); s.bezierCurveTo(-0.45, 0, -0.3, 0.38, 0, 0.14); s.bezierCurveTo(0.3, 0.38, 0.45, 0, 0, -0.3); });
 const star = () => flat(s => { for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + HALF_PI, q = i % 2 ? 0.16 : 0.36; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } });
-function headParts(look) {
+export function headParts(look) {
   const { HAIRC } = window.Looks, pick = (l, v) => l[(v | 0) % l.length], skin = pick(SKINS, look?.skin), hair = pick(HAIRC, look?.hairC), hc = pick(COLORS, look?.hatC), gc = pick(COLORS, look?.glassesC), D = '#241a22', W = '#fbf7ee';
   const both = f => [f(1), f(-1)], P = [[ball(1), skin], ...both(s => [ball(0.2), skin, s * 1, -0.05, 0])];
   const hat = (look?.hat | 0) % 9, cap = [dome(1.06, 0.46), hair, 0, 0.02, -0.03, -0.42];
@@ -148,3 +148,12 @@ export function showroom(canvas, look) {
   })(0);
   return { set, stop() { cancelAnimationFrame(raf); ride.dispose(); renderer.dispose(); renderer.forceContextLoss(); } };
 }
+
+// ----- Les verres du Valais, en 3D (environ 2 unités de haut) -----
+const GLASS = '#e4f0f4', stem = (c, y = 0.95) => [[tube(0.5, 0.55, 0.07, 18), GLASS, 0, 0.04], [tube(0.06, 0.08, y, 8), GLASS, 0, y / 2]];
+export const DRINK = {
+  fendant: () => [...stem(), [new THREE.SphereGeometry(0.62, 18, 12, 0, Math.PI * 2, HALF_PI * 0.75, HALF_PI * 1.25), '#eedc6a', 0, 1.5, 0, 0, 0, 0, 1, 1.05, 1], [tube(0.57, 0.6, 0.06, 20), '#f7ec9a', 0, 1.68], [ring(0.52, 0.035), '#ffffff', 0, 2.12, 0, HALF_PI], [new THREE.CylinderGeometry(0.52, 0.61, 0.5, 20, 1, true), GLASS, 0, 1.88]],
+  abricotine: () => [...stem('', 0.5), [new THREE.SphereGeometry(0.66, 18, 12), '#f08a2c', 0, 1.02, 0, 0, 0, 0, 1, 0.8, 1], [new THREE.CylinderGeometry(0.36, 0.58, 0.75, 18, 1, true), GLASS, 0, 1.6], [ring(0.36, 0.04), '#ffffff', 0, 1.97, 0, HALF_PI], [ball(0.36), '#f6a640', 0.62, 0.42, 0.35], [ball(0.3), '#ec7c3c', 0.86, 0.36, -0.1], [box(0.3, 0.05, 0.16), '#5f9a50', 0.62, 0.8, 0.35, 0, 0.5, 0.3]],
+  williamine: () => [[tube(0.5, 0.52, 1.35, 18), '#e6f2dc', 0, 0.7], [tube(0.2, 0.48, 0.45, 18), '#e6f2dc', 0, 1.58], [tube(0.17, 0.17, 0.55, 14), '#e6f2dc', 0, 2.02], [tube(0.2, 0.2, 0.24, 14), '#8a6240', 0, 2.36], [ball(0.34), '#b9cf4a', 0, 0.55, 0.3, 0, 0, 0, 1, 1.05, 0.9], [ball(0.21), '#b9cf4a', 0, 0.95, 0.32], [box(0.9, 0.46, 0.06), '#f6f1e4', 0, 1.22, 0.49]],
+  menthe: () => [[tube(0.52, 0.42, 1.55, 18), '#36c98a', 0, 0.8], [tube(0.53, 0.53, 0.06, 18), '#a6f0cf', 0, 1.58], [new THREE.CylinderGeometry(0.55, 0.53, 0.35, 18, 1, true), GLASS, 0, 1.75], [box(0.34, 0.34, 0.34), '#eafcf5', 0.14, 1.6, 0.1, 0.4, 0.5, 0], [box(0.3, 0.3, 0.3), '#eafcf5', -0.18, 1.62, -0.1, 0.2, 0.9, 0.3], [tube(0.055, 0.055, 1.9, 8), '#d9483b', 0.22, 1.85, -0.08, 0, 0, -0.24], [box(0.3, 0.05, 0.2), '#4fa85a', -0.32, 1.86, 0.2, 0.4, 0.4, 0.4], [box(0.26, 0.05, 0.18), '#5fb36c', -0.42, 1.95, 0.02, 0, 1.2, 0.5]],
+};

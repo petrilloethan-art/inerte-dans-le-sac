@@ -18,8 +18,11 @@ const ROOM_TTL = 3 * 3600e3;
 const content = require('./lib/content');
 
 // Mini-jeux proposés dans le menu du meneur.
+const { ARENAS, ARENA_MAX } = require('./lib/arenes');
+const ARENA_IDS = ARENAS.map(a => a.id), onTv = t => t === 'kart' || ARENA_IDS.includes(t); // épreuves calculées par l'écran TV
 const MINI_LIST = [
   { id: 'kart', name: 'Karts 3D', icon: '🏎️', desc: 'Écran partagé, 4 pilotes, les autres parient' },
+  ...ARENAS,
   { id: 'dino', name: 'Dino', icon: '🦖', desc: 'Saute les cactus, cours loin', time: 60 },
   { id: 'fruit', name: 'Fruits tranchés', icon: '🍉', desc: 'Tranche les fruits, évite les bombes', time: 30 },
   { id: 'rocket', name: 'Fusée', icon: '🚀', desc: 'Passe entre les obstacles', time: 50 },
@@ -30,6 +33,15 @@ const MINI_LIST = [
   { id: 'calc', name: 'Calcul éclair', icon: '🧮', desc: 'Enchaîne les opérations', time: 25 },
   { id: 'reflex', name: 'Réflexe', icon: '🚦', desc: 'Appuie quand ça passe au vert' },
   { id: 'tap', name: 'Course de pouces', icon: '👍', desc: 'Tapote le plus vite possible' },
+  { id: 'bomb', name: 'Patate chaude', icon: '💣', desc: 'Passe la bombe avant qu’elle explose' },
+  { id: 'snake', name: 'Serpent', icon: '🐍', desc: 'Mange, grandis, ne te mords pas', time: 60 },
+  { id: 'brick', name: 'Casse-briques', icon: '🧱', desc: 'Renvoie la balle, casse tout', time: 60 },
+  { id: 'catch', name: 'Attrape-bières', icon: '🍺', desc: 'Attrape les bières, évite l’eau', time: 40 },
+  { id: 'drunk', name: 'Marche droit', icon: '🥴', desc: 'Tiens debout le plus longtemps', time: 60 },
+  { id: 'jump', name: 'Saute-nuages', icon: '☁️', desc: 'Grimpe le plus haut possible', time: 60 },
+  { id: 'pairs', name: 'Paires', icon: '🃏', desc: 'Retrouve les cartes jumelles', time: 50 },
+  { id: 'bouncer', name: 'Le videur', icon: '🕶️', desc: 'Fais entrer les bons, vire les autres', time: 40 },
+  { id: 'hoops', name: 'Basket', icon: '🏀', desc: 'Lance la balle dans le panier', time: 40 },
   { id: 'chrono', name: 'Chrono aveugle', icon: '⏱️', desc: 'Arrête le temps au bon moment' },
 ];
 const { WHEELS, methods } = require('./lib/party');
@@ -43,6 +55,8 @@ const CATALOG = { cats: content.catalog, minis: MINI_LIST, duels: DUELS, wheels:
 
 const CAT_IDS = content.catalog.map(c => c.id);
 const DEFAULTS = { cats: CAT_IDS.filter(c => c !== 'nouvelan' || [11, 0].includes(new Date().getMonth())), minis: [...MINIS], duels: [...DUEL_IDS], mix: 'mix', count: 12, spicy: 0, auto: false, drink: true };
+const KNOWN = [...MINIS, ...DUEL_IDS, ...CAT_IDS];
+const axis = v => (Number.isFinite(v) && Math.abs(v) <= 1.01 ? Math.round(v * 100) / 100 : undefined);
 function cleanSettings(s, old = DEFAULTS) {
   if (!s || typeof s !== 'object') return { ...old };
   const ids = (v, all, prev) => (Array.isArray(v) ? all.filter(id => v.includes(id)) : prev);
@@ -57,22 +71,22 @@ function cleanSettings(s, old = DEFAULTS) {
 }
 const LOOK = ['hat', 'hatC', 'glasses', 'glassesC', 'top', 'topC', 'pants', 'pantsC', 'shoes', 'shoesC', 'held', 'hair', 'hairC', 'face', 'skin', 'ride', 'rideC', 'wheels'];
 const cleanLook = l => Object.fromEntries(LOOK.map(k => [k, Number.isInteger(l?.[k]) && l[k] >= 0 && l[k] < 20 ? l[k] : 0]));
-const PLAY_TIME = { never: 20e3, dilemma: 20e3, quiz: 20e3, estimate: 30e3, vote: 25e3, tap: 10e3 };
+const PLAY_TIME = { never: 15e3, dilemma: 15e3, quiz: 14e3, estimate: 25e3, vote: 20e3, tap: 10e3 };
 
 function str(v, max) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : ''; }
 
 // Valide une épreuve, qu'elle vienne d'un pack, de l'éditeur ou d'une sauvegarde.
 function cleanRound(r) {
   if (!r || typeof r !== 'object') return null;
-  if (r.type === 'reflex' || r.type === 'tap') return { type: r.type };
-  if (r.type === 'kart') return { type: 'kart' };
+  if (r.type === 'reflex' || r.type === 'tap' || r.type === 'bomb') return { type: r.type };
+  if (onTv(r.type)) return { type: r.type };
   if (r.type === 'duel') return DUEL_IDS.includes(r.game) ? { type: 'duel', game: r.game } : null;
   if (Object.hasOwn(SCORED, r.type)) return { type: r.type, seed: Number.isInteger(r.seed) ? Math.abs(r.seed) % 1e9 : 1 };
   if (r.type === 'chrono') return { type: 'chrono', target: Math.min(15, Math.max(5, Math.round(Number(r.target)) || 10)) };
   if (r.type === 'spy') { const word = str(r.word, 40), odd = str(r.odd, 40); return word && odd ? { type: 'spy', word, odd } : null; }
   const q = str(r.q, 200);
   if (!q) return null;
-  if (['count', 'author', 'seven', 'curse'].includes(r.type)) return { type: r.type, q };
+  if (['count', 'author', 'seven', 'curse', 'draw', 'mime', 'punch'].includes(r.type)) return { type: r.type, q };
   if (r.type === 'dare') { const action = str(r.action, 200); return action ? { type: 'dare', q, action } : null; }
   if (r.type === 'bluff') { const answer = str(r.answer, 80); return answer ? { type: 'bluff', q, answer, decoys: (Array.isArray(r.decoys) ? r.decoys : []).slice(0, 3).map(d => str(d, 80)).filter(Boolean) } : null; }
   if (r.type === 'vote' || r.type === 'never') return { type: r.type, q };
@@ -150,11 +164,11 @@ class Room {
       seen: this.seen, bar: this.phase === 'drinks' ? this.bar : null, finale: this.phase === 'end' ? this.finale : null,
       rule: this.rule && this.idx <= this.rule.until && !['lobby', 'end'].includes(this.phase) && r?.type !== 'curse' ? this.rule.text : null,
       t: 'state', quick: this.quick, humans: this.humans.length, code: this.code, phase: this.phase, paused: this.paused, idx: this.idx, total: this.rounds.length,
-      double: this.double, go: this.go, racers: this.phase === 'play' && this.race ? this.race.racers : undefined, grid: this.gridView(),
-      remaining: this.endsAt ? Math.max(0, this.endsAt - Date.now()) : 0,
+      double: this.double, go: this.go, fake: this.fake || undefined, racers: this.phase === 'play' && this.race ? this.race.racers : undefined, grid: this.gridView(),
+      remaining: this.endsAt && this.st?.stage !== 'hot' ? Math.max(0, this.endsAt - Date.now()) : 0,
       elapsed: Date.now() - this.startedAt,
       // La bonne réponse n'est jamais envoyée ici : elle arrive avec le résultat.
-      round: inRound ? { type: r.type, game: r.game, q: ['dare', 'seven', 'curse'].includes(r.type) ? undefined : r.q, choices: this.phase === 'intro' && !r.duo ? undefined : r.choices, pair: r.pair, unit: r.unit, target: r.target, seed: this.phase === 'play' ? r.seed : undefined } : null,
+      round: inRound ? { type: r.type, game: r.game, q: ['dare', 'seven', 'curse', 'draw', 'mime'].includes(r.type) ? undefined : r.q, choices: this.phase === 'intro' && !r.duo ? undefined : r.choices, pair: r.pair, unit: r.unit, target: r.target, seed: this.phase === 'play' ? r.seed : undefined } : null,
     };
   }
   duelView(p) {
@@ -191,7 +205,7 @@ class Room {
       settings: this.chef === p && this.phase === 'lobby' ? this.settings : null, customCount: this.custom.length, count: this.players.length,
       outcome: reveal ? (this.result.rows.find(r => r.id === p.id) || { missed: true }) : null,
       solution: reveal ? this.result.solution : null,
-      options: this.phase === 'drinks' && this.bar?.step === 'choose' && this.bar.id === p.id ? this.active().filter(o => o !== p).map(o => ({ id: o.id, name: o.name, look: o.look })) : this.phase === 'play' && (this.round.type === 'vote' || this.st?.stage === 'vote' || (this.round.type === 'author' && this.st?.stage === 'pick')) ? this.players.filter(o => this.st?.stage !== 'vote' || o !== p).map(o => ({ id: o.id, name: o.name, look: o.look })) : null,
+      options: this.phase === 'drinks' && this.bar?.step === 'choose' && this.bar.id === p.id ? this.active().filter(o => o !== p).map(o => ({ id: o.id, name: o.name, look: o.look })) : this.phase === 'play' && (this.round.type === 'vote' || this.st?.stage === 'vote' || this.st?.stage === 'hot' || (this.round.type === 'author' && this.st?.stage === 'pick')) ? this.players.filter(o => this.st?.stage === 'hot' ? !this.st.out.includes(o.id) && o.ws && (this.st.holder !== p.id || (o !== p && (o.id !== this.st.from || this.alive().length < 3))) : this.st?.stage !== 'vote' || o !== p).map(o => ({ id: o.id, name: o.name, look: o.look })) : null,
     });
   }
   push() { this.touched = Date.now(); this.pushTv(); this.players.forEach(p => this.pushPlayer(p)); }
@@ -200,7 +214,7 @@ class Room {
   save() {
     send(this.tv, {
       t: 'snapshot', data: {
-        code: this.code, rule: this.rule, rounds: this.rounds, idx: this.idx, settings: this.settings, chefId: this.chefId, ended: this.phase === 'end', counted: this.counted, hall: this.hallView(),
+        code: this.code, rule: this.rule, rounds: this.rounds, idx: this.idx, settings: this.settings, known: KNOWN, chefId: this.chefId, ended: this.phase === 'end', counted: this.counted, hall: this.hallView(),
         quick: this.quick, players: this.players.filter(p => !p.bot).map(({ id, token, name, look, score, sips }) => ({ id, token, name, look, score, sips })),
       },
     });
@@ -246,13 +260,14 @@ class Room {
   startQuick(by, m) {
     if (!['lobby', 'end'].includes(this.phase) || this.paused) return;
     const duel = DUEL_IDS.includes(m.game);
-    if (!duel && !MINIS.includes(m.game)) return;
+    const art = ['dessin', 'punch', 'mime'].includes(m.game); if (!duel && !art && !MINIS.includes(m.game)) return;
+    if (art && this.humans.length < (m.game === 'punch' ? 3 : 2)) return send(by, { t: 'error', msg: `Il faut être au moins ${m.game === 'punch' ? 3 : 2} pour ce jeu.` });
     if (!this.humans.length) return send(by, { t: 'error', msg: 'Rejoins d’abord la partie avec un téléphone.' });
     if (this.phase === 'end') this.clear();
     const bots = Math.min(MAX_BOTS, Math.max(1, Math.round(Number(m.bots)) || 1)), level = [0, 1, 2].includes(m.level) ? m.level : 1;
     this.quick = { game: m.game, bots, level };
     if (this.humans.length === 1) this.players.push(...makeBots(this, bots, level, SPEED, fresh));
-    this.rounds = [duel ? { type: 'duel', game: m.game } : cleanRound({ type: m.game, target: 7 + crypto.randomInt(6), seed: crypto.randomInt(1e9) })];
+    this.rounds = art ? content.draw(Math.min(5, Math.max(3, this.humans.length)), [m.game], 0, this.used) : [duel ? { type: 'duel', game: m.game } : cleanRound({ type: m.game, target: 7 + crypto.randomInt(6), seed: crypto.randomInt(1e9) })];
     this.begin();
   }
   begin() {
@@ -285,7 +300,7 @@ class Room {
     this.idx++;
     this.answers = new Map();
     this.result = null;
-    this.go = false;
+    this.go = false; this.fake = null;
     this.players.forEach(p => { p.gain = 0; });
     this.stopDuel();
     if (this.round?.duo) { // deux noms au hasard
@@ -304,11 +319,11 @@ class Room {
         return this.push();
       }
     }
-    if (this.round.type === 'kart') {
-      // Quatre pilotes au plus : ceux qui ont le moins couru. Seul, on affronte tous les robots.
-      const four = this.solo ? this.active() : shuffle(this.humans).sort((a, b) => (a.races || 0) - (b.races || 0)).slice(0, 4);
-      if (!four.length) this.rounds[this.idx] = { type: 'reflex' };
-      else { four.forEach(p => { p.races = (p.races || 0) + 1; }); this.grid = { ids: four.map(p => p.id), bets: new Map() }; this.setPhase('intro', 6000, () => this.openBets()); return this.push(); }
+    if (onTv(this.round.type)) {
+      // Quatre pilotes ou dix combattants au plus : ceux qui ont le moins joué. Seul, on affronte tous les robots.
+      const max = this.round.type === 'kart' ? 4 : ARENA_MAX, four = this.solo ? this.active() : shuffle(this.humans).sort((a, b) => (a.races || 0) - (b.races || 0)).slice(0, max);
+      if (four.length < (max === 4 ? 1 : 2)) this.rounds[this.idx] = { type: 'reflex' };
+      else { if (this.humans.length > max) four.forEach(p => { p.races = (p.races || 0) + 1; }); this.grid = { ids: four.map(p => p.id), bets: new Map() }; this.setPhase('intro', 6000, () => this.openBets()); return this.push(); }
     }
     this.setPhase('intro', MINIS.includes(this.round.type) ? 6000 : 4000, () => this.play());
     this.push();
@@ -345,7 +360,7 @@ class Room {
     }
     const type = this.round.type;
     if (STAGED[type]) return this.playStaged();
-    if (type === 'kart') {
+    if (onTv(type)) {
       const racers = this.grid.ids.map(id => this.players.find(p => p.id === id)).filter(Boolean).map(p => ({ id: p.id, name: p.name, look: p.look, bot: !!p.bot, level: p.level | 0 }));
       this.race = { racers, dash: new Map(), seen: Date.now(), results: racers.map((r, i) => ({ id: r.id, place: i, label: '' })) };
       // Si la TV disparaît pour de bon, la soirée continue sans attendre.
@@ -356,11 +371,15 @@ class Room {
       return;
     }
     if (type === 'reflex') {
-      this.setPhase('play', 2500 + crypto.randomInt(4500), () => {
+      // Jusqu'à trois faux départs orange avant le vrai vert
+      let traps = crypto.randomInt(4); const next = () => {
+        if (traps > 0 && !this.fake) { traps--; this.fake = ['ORANGE !', 'PRESQUE !', 'MAINTENU !', 'PAS ENCORE !'][crypto.randomInt(4)]; this.setPhase('play', 650, next); this.endsAt = 0; return this.push(); }
+        if (this.fake && traps >= 0) { this.fake = null; this.setPhase('play', 700 + crypto.randomInt(1800), next); this.endsAt = 0; return this.push(); }
         this.go = true;
         this.setPhase('play', 3000, () => this.reveal());
         this.push();
-      });
+      };
+      this.setPhase('play', 1800 + crypto.randomInt(3200), next);
       this.endsAt = 0; // ne pas trahir le moment du signal
     } else {
       this.setPhase('play', type === 'chrono' ? (this.round.target + 5) * 1000 : SCORED[type] ? SCORED[type] + 800 : PLAY_TIME[type], () => this.reveal());
@@ -377,7 +396,7 @@ class Room {
     if (!this.race || this.phase !== 'play' || this.paused) return;
     this.race.seen = Date.now();
     if (Array.isArray(m.d)) for (const [id, d] of m.d.slice(0, 12)) { const p = this.players.find(o => o.id === id); if (p && d && typeof d === 'object') { this.race.dash.set(id, d); send(p.ws, { t: 'dash', d }); } }
-    if (Array.isArray(m.r)) { const r = m.r.filter(o => o && this.grid.ids.includes(o.id)).map((o, i) => ({ id: o.id, place: i, label: str(o.label, 12) })); if (r.length) this.race.results = r; }
+    if (Array.isArray(m.r)) { const r = m.r.filter(o => o && this.grid.ids.includes(o.id)).map((o, i) => ({ id: o.id, place: Number.isInteger(o.place) && o.place >= 0 && o.place <= i ? o.place : i, label: str(o.label, 30), bonus: Math.min(400, num(o.bonus)) })); if (r.length) this.race.results = r; }
     if (m.over === true) this.reveal();
   }
 
@@ -393,7 +412,7 @@ class Room {
     if (this.phase !== 'play' || this.paused) return;
     if (this.round.type === 'duel') { const side = this.duel.ids.indexOf(p.id); if (side >= 0) this.duel.eng.input(side, v); return; }
     if (this.race) { // la TV calcule la course, on lui passe la manette
-      if (this.grid.ids.includes(p.id) && v && typeof v === 'object') send(this.tv, { t: 'pad', id: p.id, d: [-1, 0, 1].includes(v.d) ? v.d : undefined, item: v.item === true || undefined });
+      if (this.grid.ids.includes(p.id) && v && typeof v === 'object') send(this.tv, { t: 'pad', id: p.id, d: [-1, 0, 1].includes(v.d) ? v.d : undefined, item: v.item === true || undefined, x: axis(v.x), y: axis(v.y), b: typeof v.b === 'boolean' ? v.b : undefined });
       return;
     }
     if (this.st) return this.stageAnswer(p, v);
@@ -469,15 +488,16 @@ class Room {
         result[ok ? 'right' : 'wrong']++;
         rows.push({ id, bet: true, ok, pts: ok ? Math.round((300 + 500 * (1 - good / bets.size)) * (this.quick ? 0.3 : 1)) : 0 }); // un seul duel : les duellistes restent devant
       }
-    } else if (r.type === 'kart') {
+    } else if (onTv(r.type)) {
       const { ids, bets } = this.grid, order = this.race.results.filter(o => this.players.some(p => p.id === o.id));
+      const last = Math.max(0, ...order.map(o => o.place)); // une équipe entière peut être dernière
       byRank(order, e => e.place, e => e.label);
-      rows.forEach(o => { o.due = !this.solo && order.length > 1 && o.id === order.at(-1).id ? 2 : 0; });
-      const win = ids.indexOf(order[0]?.id), good = [...bets.values()].filter(b => b === win).length;
+      rows.forEach(o => { o.due = !this.solo && order.length > 1 && last && order.find(q => q.id === o.id)?.place === last ? 2 : 0; o.style = order.find(q => q.id === o.id)?.bonus || 0; o.pts += o.style; });
+      const wins = order.filter(o => o.place === 0).map(o => ids.indexOf(o.id)), good = [...bets.values()].filter(b => wins.includes(b)).length;
       Object.assign(result, { winner: order[0]?.id, right: 0, wrong: 0 });
       for (const [id, b] of bets) {
         if (!this.players.some(p => p.id === id)) continue;
-        const ok = b === win; result[ok ? 'right' : 'wrong']++;
+        const ok = wins.includes(b); result[ok ? 'right' : 'wrong']++;
         rows.push({ id, bet: true, ok, due: ok ? 0 : 1, pts: ok ? Math.round(300 + 500 * (1 - good / bets.size)) : 0 });
       }
     } else if (r.type === 'quiz') {
@@ -612,7 +632,7 @@ class Room {
   }
 }
 
-Object.assign(Room.prototype, methods, stageMethods, { tell(p, msg) { send(p.ws, { t: 'error', msg }); } });
+Object.assign(Room.prototype, methods, stageMethods, { speed: SPEED, toTv(m) { send(this.tv, m); }, tellClose(p, close) { send(p.ws, { t: 'nope', close }); }, tell(p, msg) { send(p.ws, { t: 'error', msg }); } });
 
 const num = v => Math.max(0, Math.round(Number(v)) || 0);
 function restoreRoom(d, key) {
@@ -623,11 +643,13 @@ function restoreRoom(d, key) {
     ws: null,
   }));
   room.counted = !!d.counted;
-  if (d.quick && [...MINIS, ...DUEL_IDS].includes(d.quick.game)) room.quick = { game: d.quick.game, bots: num(d.quick.bots), level: num(d.quick.level) };
+  if (d.quick && [...MINIS, ...DUEL_IDS, 'dessin', 'punch', 'mime'].includes(d.quick.game)) room.quick = { game: d.quick.game, bots: num(d.quick.bots), level: num(d.quick.level) };
   if (d.rule && str(d.rule.text, 200)) room.rule = { text: str(d.rule.text, 200), until: num(d.rule.until) };
   if (Array.isArray(d.hall)) for (const h of d.hall.slice(0, 60)) if (h && str(h.name, 14)) room.hall.set(str(h.name, 14), { look: cleanLook(h.look), games: num(h.games), wins: num(h.wins), points: num(h.points), sips: num(h.sips) });
   room.rounds = d.rounds.slice(0, 40).map(cleanRound).filter(Boolean);
   room.settings = cleanSettings(d.settings);
+  // Les jeux ajoutés depuis la dernière visite sont cochés d'office
+  for (const [k, all] of [['minis', MINIS], ['duels', DUEL_IDS], ['cats', CAT_IDS]]) room.settings[k] = all.filter(id => room.settings[k].includes(id) || (Array.isArray(d.known) ? !d.known.includes(id) : DEFAULTS[k].includes(id)));
   room.chefId = str(d.chefId, 8) || null;
   if (room.rounds.length) {
     room.idx = Math.min(room.rounds.length - 1, Math.max(-1, Math.round(Number(d.idx)) || 0));
@@ -688,7 +710,7 @@ wss.on('error', () => {}); // port déjà pris : géré plus bas
 wss.on('connection', ws => {
   ws.alive = true;
   ws.ctx = null;
-  ws.budget = 80;
+  ws.budget = 120;
   ws.on('pong', () => { ws.alive = true; });
   ws.on('error', () => {});
   ws.on('message', raw => {
@@ -707,6 +729,7 @@ wss.on('connection', ws => {
     if (!room) return;
     if (player) {
       if (m.t === 'answer') room.answer(player, m.v);
+      else if (m.t === 'ink') room.ink(player, m);
       else if (m.t === 'bet') room.bet(player, m.v);
       else if (m.t === 'someone') room.pickSomeone(player, m.id);
       else if (m.t === 'look' && room.phase === 'lobby') { player.look = cleanLook(m.look); room.pushTv(); room.pushPlayer(player); room.save(); }
@@ -767,7 +790,7 @@ function connectTv(ws, m) {
   room.save();
 }
 
-setInterval(() => wss.clients.forEach(ws => { ws.budget = 80; }), 1000);
+setInterval(() => wss.clients.forEach(ws => { ws.budget = 120; }), 1000);
 setInterval(() => {
   wss.clients.forEach(ws => {
     if (!ws.alive) return ws.terminate();

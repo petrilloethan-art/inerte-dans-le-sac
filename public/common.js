@@ -11,7 +11,7 @@ const RULES = {
   vote: ['Vote', 'Vote pour quelqu’un. Le plus voté boit.'],
   never: ['Je n’ai jamais', 'Si tu l’as déjà fait, tu bois. Sinon, savoure.'],
   dilemma: ['Choisis ton camp', 'La majorité est tranquille, la minorité boit.'],
-  kart: ['Karts 3D', 'Tout se passe sur la TV. Ton téléphone est la manette : gauche, droite, et le bouton objet.'],
+  kart: ['Karts 3D', 'Tout se passe sur la TV. Ton téléphone est la manette : gauche, droite, et le bouton objet. Tiens les virages pour déraper : tu vas plus vite, tu gagnes des points, et un turbo part quand tu relâches.'],
   dino: ['Dino', 'Touche l’écran pour sauter. Reste appuyé pour sauter plus haut.'],
   fruit: ['Fruits tranchés', 'Glisse ton doigt sur les fruits. Trois bombes et c’est fini.'],
   rocket: ['Fusée', 'Touche l’écran pour monter et passe entre les obstacles.'],
@@ -27,6 +27,31 @@ const RULES = {
   dare: ['Vérité ou action', 'Une personne sur la sellette. Le joker est toujours permis.'],
   seven: ['7 secondes', 'Trois réponses à voix haute en sept secondes. Le groupe juge.'],
   curse: ['Règle maudite', 'Elle s’applique pendant les trois prochaines épreuves.'],
+  draw: ['Dessine, on devine', 'Un joueur dessine sur son téléphone. Les autres écrivent la réponse, le plus vite possible.'],
+  punch: ['Punchline', 'Écrivez la fin de la phrase. Les réponses s’affrontent, le groupe vote.'],
+  mime: ['Mime et imitations', '50 secondes pour faire deviner un maximum de mots, sans parler.'],
+  bomb: ['Patate chaude', 'Touche les cinq cibles, puis refile la bombe à quelqu’un. Elle explose sans prévenir.'],
+  snake: ['Serpent', 'Glisse le doigt pour tourner. Ne touche ni les bords ni ta queue.'],
+  brick: ['Casse-briques', 'Glisse pour déplacer la raquette. Trois balles, pas une de plus.'],
+  catch: ['Attrape-bières', 'Attrape les bières et les cocktails. L’eau te fait perdre des points.'],
+  drunk: ['Marche droit', 'Il penche à gauche ? Touche à droite. Et inversement.'],
+  jump: ['Saute-nuages', 'Glisse pour te diriger et grimpe le plus haut possible.'],
+  pairs: ['Paires', 'Retourne deux cartes, retrouve les jumelles.'],
+  bouncer: ['Le videur', 'Lis la règle. Glisse à droite pour faire entrer, à gauche pour virer.'],
+  hoops: ['Basket', 'Lance la balle vers le panier d’un coup de doigt.'],
+  sumo: ['Sumo', 'Pousse les autres hors du ring, qui rétrécit. Le bouton charge.', 'Charger'],
+  light: ['Feu rouge, feu vert', 'Avance au vert. Au rouge, plus un geste : tu glisses en t’arrêtant ! Le bouton sprinte.', 'Sprint'],
+  tron: ['Tron', 'Ne touche aucune traînée. Enferme les autres. Trois manches. Le bouton accélère.', 'Turbo'],
+  heli: ['Combat aérien', 'Vise avec le joystick, tire avec le bouton. Cinq touches et c’est la chute.', 'Tirer'],
+  hill: ['Roi de la colline', 'Reste seul dans la zone dorée. Elle se déplace et rétrécit. Le bouton charge.', 'Charger'],
+  zombie: ['Zombies', 'Tiens le bouton pour tirer. Douze balles, puis ça recharge. Trois cœurs.', 'Tirer'],
+  derby: ['Destruction derby', 'Fonce dans les flancs des autres. Protège les tiens. Le bouton : nitro.', 'Nitro'],
+  fall: ['Course folle', 'Cours vers la droite et évite tout ce qui bouge. Le bouton saute.', 'Sauter'],
+  ice: ['Sol fragile', 'Chaque case tombe après ton passage. Trois étages, puis le vide. Le bouton saute.', 'Sauter'],
+  lava: ['Le sol est en lave', 'Quand ta plateforme tremble, saute sur une autre. Trois vies.', 'Sauter'],
+  foot: ['Foot turbo', 'Bleus contre Rouges, premier à cinq buts. Le bouton : turbo.', 'Turbo'],
+  snakes: ['Snake royale', 'Mange pour grandir. Celui dont la tête touche un autre corps explose. Le bouton accélère.', 'Turbo'],
+  archer: ['Guerre des archers', 'Tiens le bouton pour bander l’arc, vise, relâche. Quatre vies.', 'Tenir, viser, lâcher'],
   duel: ['Duel', ''],
   reflex: ['Réflexe', 'Appuie dès que ça passe au vert. Pas avant !'],
   tap: ['Course de pouces', 'Tapote le plus vite possible pendant 10 secondes.'],
@@ -34,7 +59,7 @@ const RULES = {
 };
 
 // Unité affichée pour les jeux à score : [singulier, pluriel]
-const UNITS = { dino: ['m', 'm'], fruit: ['point', 'points'], rocket: ['porte', 'portes'], stack: ['étage', 'étages'], simon: ['couleur', 'couleurs'], mole: ['taupe', 'taupes'], stroop: ['bonne réponse', 'bonnes réponses'], calc: ['calcul', 'calculs'] };
+const UNITS = { snake: ['point', 'points'], brick: ['brique', 'briques'], catch: ['point', 'points'], drunk: ['seconde', 'secondes'], jump: ['étage', 'étages'], pairs: ['paire', 'paires'], bouncer: ['bon choix', 'bons choix'], hoops: ['point', 'points'], dino: ['m', 'm'], fruit: ['point', 'points'], rocket: ['porte', 'portes'], stack: ['étage', 'étages'], simon: ['couleur', 'couleurs'], mole: ['taupe', 'taupes'], stroop: ['bonne réponse', 'bonnes réponses'], calc: ['calcul', 'calculs'] };
 const scoreText = (type, n) => `${nf(n)} ${UNITS[type][n > 1 ? 1 : 0]}`;
 
 const DUEL = {
@@ -43,8 +68,10 @@ const DUEL = {
   draw: ['Duel de cow-boys', 'Dégainez au signal. Trop tôt, et c’est perdu.'],
   penalty: ['Tirs au but', 'Chacun tire et garde à tour de rôle.'],
   pong: ['Pong', 'Premier à trois points.'],
+  four: ['Puissance 4', 'Aligne quatre jetons avant l’autre. Sept secondes par coup.'],
 };
-const ITEMS = { boost: ['🚀', 'Turbo'], shield: ['🛡️', 'Bouclier'], banana: ['🍌', 'Banane'], missile: ['🎯', 'Missile'], bomb: ['💣', 'Bombe'] };
+const FX = { abricotine: ['🍑', 'Abricotine : turbo !'], williamine: ['🍐', 'Williamine : tu es costaud !'], pompette: ['🥂', 'Pompette : ça tangue !'] };
+const ITEMS = { boost: ['🍑', 'Abricotine'], triple: ['🍐', 'Williamine'], star: ['🌿', 'Génépi'], magnet: ['🧀', 'Fil de raclette'], bomb: ['🥂', 'Verre de fendant'], missile: ['🍾', 'Bouchon'], banana: ['🍌', 'Banane'], beer: ['🍺', 'Flaque de bière'], snail: ['🥤', 'Menthe à l’eau'] };
 const HANDS = ['✊', '✋', '✌️'], SIDES = ['Gauche', 'Centre', 'Droite'];
 
 const sipText = n => `${n} gorgée${n > 1 ? 's' : ''}`;
@@ -118,7 +145,9 @@ function mountQuick(el, o) {
     <section><h3>Leur niveau</h3><div class="seg">${['Facile', 'Moyen', 'Fort'].map((n, i) => `<button type="button" data-l="${i}" aria-pressed="${q.level === i}"><b>${n}</b></button>`).join('')}</div></section>`;
   el.innerHTML = `<div class="setup-head"><h2>Un seul jeu</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">${o.humans ? alone ? `<div class="solo">${robots}</div>` : `<p class="hint">Vous êtes ${o.humans} : vous jouez entre vous, sans robots.</p>` : '<p class="hint">Rejoins d’abord la partie avec ton téléphone.</p>'}
-      <section><h3>Touche un jeu pour le lancer</h3>${grid(o.catalog.minis)}</section>
+      ${o.humans > 1 ? `<section><h3>À vous de créer</h3>${grid(o.catalog.cats.filter(c => c.make).map(c => ({ ...c, desc: { dessin: 'Dessine sur ton téléphone', punch: 'À partir de 3 joueurs', mime: 'Fais deviner sans parler' }[c.id] })))}</section>` : ''}
+      <section><h3>Tous ensemble sur la TV</h3>${grid(o.catalog.minis.filter(m => m.arena))}</section>
+      <section><h3>Autres jeux</h3>${grid(o.catalog.minis.filter(m => !m.arena))}</section>
       <section><h3>Duels</h3>${alone ? '<p class="hint">Tu affrontes un robot. Les autres parient.</p>' : ''}${grid(o.catalog.duels)}</section></div>`;
   el.querySelector('.setup-body').scrollTop = scroll;
   if (!o.humans) el.querySelectorAll('.go').forEach(b => { b.disabled = true; });
@@ -142,8 +171,8 @@ function mountSetup(el, o) {
   el.innerHTML = `<div class="setup-head"><h2>Prépare la partie</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">
       <section><h3>Au programme</h3>${seg('mix', [['mix', 'Mélange', 'Jeux et questions'], ['minis', 'Jeux', 'Mini-jeux et duels'], ['questions', 'Questions', 'Uniquement']])}</section>
-      ${s.mix === 'questions' ? '' : `<section>${head('Mini-jeux', 'minis', o.catalog.minis)}${grid('minis', o.catalog.minis)}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
-      ${s.mix === 'minis' ? '' : `<section>${head('Questions', 'cats', o.catalog.cats)}${grid('cats', o.catalog.cats)}${o.onEdit ? `<button type="button" class="ghost" data-act="edit">✏️ Mes questions (${o.custom})</button>` : ''}</section>
+      ${s.mix === 'questions' ? '' : `<section>${head('Tous ensemble sur la TV', 'minis', o.catalog.minis.filter(m => m.arena))}${grid('minis', o.catalog.minis.filter(m => m.arena))}</section><section>${head('Mini-jeux', 'minis', o.catalog.minis.filter(m => !m.arena))}${grid('minis', o.catalog.minis.filter(m => !m.arena))}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
+      ${s.mix === 'minis' ? '' : `<section>${head('À vous de créer', 'cats', o.catalog.cats.filter(c => c.make))}${grid('cats', o.catalog.cats.filter(c => c.make))}</section><section>${head('Questions', 'cats', o.catalog.cats.filter(c => !c.make))}${grid('cats', o.catalog.cats.filter(c => !c.make))}${o.onEdit ? `<button type="button" class="ghost" data-act="edit">✏️ Mes questions (${o.custom})</button>` : ''}</section>
       <section><h3>Questions pimentées</h3>${seg('spicy', SPICY.map(([n, d], i) => [i, (i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
       <section><h3>Mode à boire</h3>${seg('drink', [[true, '🍺 Avec', 'La minorité boit, la roue fait le reste'], [false, 'Sans', 'Juste des points']])}</section>
       <section class="two"><div><h3>Nombre d’épreuves</h3><div class="step-in"><button type="button" data-step="-3" aria-label="Moins">−</button><output>${s.count}</output><button type="button" data-step="3" aria-label="Plus">+</button></div></div>

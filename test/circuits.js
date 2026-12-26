@@ -10,5 +10,5 @@ console.log(`   ${Math.round(C.L)} m, virage le plus serré ${(1 / kmax).toFixed
 console.log('   ' + C.places.map(p => `${p.name} ${Math.round(p.from)}`).join(' · ') + ` | tunnel ${C.tunnel.map(Math.round)} | pont ${C.bridge.map(Math.round)}`);
 assert(C.L > 1500 && 1 / kmax > C.WALL + 8 && slope < 0.25 && close > 45, 'tracé');
 for (const r of C.ramps) for (const o of [...C.barrels, ...C.cows, ...C.pads, ...C.boxes]) assert(near(r.s + 14, o.s) > 13, 'obstacle à la réception du saut ' + Math.round(o.s) + ' / ' + Math.round(r.s));
-for (const [a, b] of [[C.boxes, C.barrels], [C.pads, C.barrels], [C.boxes, C.pads]]) for (const o of a) for (const q of b) assert(near(o.s, q.s) > 7 || Math.abs(o.x - q.x) > 5, `trop proches : ${Math.round(o.s)} et ${Math.round(q.s)}`);
+for (const [a, b] of [[C.boxes, C.barrels], [C.pads, C.barrels], [C.boxes, C.pads], [C.pads, C.slows], [C.boxes, C.slows], [C.barrels, C.slows]]) for (const o of a) for (const q of b) assert(near(o.s, q.s) > 7 || Math.abs(o.x - q.x) > 5, `trop proches : ${Math.round(o.s)} et ${Math.round(q.s)}`);
 console.log('OK circuit');

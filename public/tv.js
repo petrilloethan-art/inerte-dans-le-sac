@@ -29,6 +29,8 @@ net = connect(() => {
   else if (m.t === 'snapshot') store.set('snapshot', m.data);
   else if (m.t === 'state') { state = m; deadline = m.remaining ? performance.now() + m.remaining : 0; render(); }
   else if (m.t === 'duel') duelLive(m);
+  else if (m.t === 'ink') inkLive(m);
+  else if (m.t === 'said') saidLive(m);
   else if (m.t === 'pad') kartView?.pad(m.id, m);
   else if (m.t === 'live') { live = m.taps; drawRace(m.over); }
   else if (m.t === 'error') alert(m.msg);
@@ -41,10 +43,10 @@ const player = id => state.players.find(p => p.id === id) || { name: '?', look: 
 
 function render() {
   const s = state;
-  const k = [s.phase, s.idx, s.go, s.paused, s.st?.stage, s.st?.n, s.bar?.n, s.finale?.step].join('|');
+  const k = [s.phase, s.idx, s.go, s.fake, s.paused, s.st?.stage, s.st?.n, s.bar?.n, s.finale?.step].join('|');
   if (s.phase === 'lobby') return renderLobby();
     if (k === key && ['reveal', 'scores', 'drinks', 'end'].includes(s.phase)) return drawStrip();
-  if (k === key) { if (s.duel) return drawDuel(); if (s.phase === 'bet') return drawBets(); return updateDone(); }
+  if (k === key) { if (s.duel) return drawDuel(); if (s.phase === 'bet') return drawBets(); if (CREATE[s.st?.stage]) return updateCreative(); return updateDone(); }
   key = k; pickSong(s);
   clearInterval(clock);
   kartView?.stop(); kartView = null;
@@ -129,6 +131,7 @@ function openWho(id) {
 function renderIntro() {
   if (state.duel) return renderVersus();
   const { round: r, idx, total, double } = state, [name, rule] = RULES[r.type];
+  if (isArena(r.type)) { setTimeout(async () => { try { await document.fonts.load('700 38px "Barlow"'); (await import('/arena3d.js')).preload(); } catch {} }, 400); return renderGrid('intro'); }
   if (r.type === 'kart') { setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); (await import('/kart3d.js')).preload(); } catch {} }, 500); return renderGrid('intro'); }
   app.innerHTML = `<div class="center"><p class="step">Épreuve ${idx + 1} sur ${total}</p>${r.q ? `<p class="kind">${name}</p><h1>${esc(r.q)}</h1>` : `<h1 class="huge">${name}</h1>`}<p class="rule">${r.type === 'chrono' ? `Appuie à ${r.target} secondes pile. Le compteur va disparaître.` : rule}</p>${double ? '<p class="double">Dernière épreuve : points doublés</p>' : ''}</div>`;
   tune(392, 523);
@@ -141,9 +144,10 @@ function renderVersus() {
   app.innerHTML = `<div class="play"><h1>${name}</h1>${versus('VS')}<p class="rule">${rule}</p></div>`;
   tune(196, 262, 330, 392);
 }
+const isArena = t => !!catalog?.minis.find(m => m.id === t)?.arena;
 function renderGrid(phase) {
-  const g = state.grid, bet = phase === 'bet';
-  app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner la course ?' : 'Karts 3D'}</h1><div class="starters ${g.length > 5 ? 'many' : ''}">${g.map(p => `<div>${body(p.look)}<strong>${esc(p.name)}</strong></div>`).join('')}</div>${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : '<p class="rule">Téléphone en main : gauche, droite, et le bouton objet. Tout se passe sur cet écran.</p>'}</div>`;
+  const g = state.grid, bet = phase === 'bet', [name, rule] = RULES[state.round.type];
+  app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1><div class="starters ${g.length > 5 ? 'many' : ''}">${g.map(p => `<div>${body(p.look)}<strong>${esc(p.name)}</strong></div>`).join('')}</div>${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${rule}</p>`}</div>`;
   tune(196, 262, 330, 392);
 }
 function renderBet() {
@@ -162,6 +166,7 @@ function renderDuel() {
     tug: `<div class="ring tugring"><div class="mark"></div><div class="pull" id="pull"><div class="f0">${body(a.look)}</div><div class="rope"><i></i></div><div class="f1">${body(b.look)}</div></div></div>`,
     draw: `<div class="ring desert"><div class="f0">${body(a.look)}</div><div class="call" id="call">…</div><div class="f1">${body(b.look)}</div></div>`,
     penalty: '<div class="ring pitch"><div class="goal"></div><div class="keeper" id="keeper"></div><div class="ball" id="ball">⚽</div><div class="shooter" id="shooter"></div></div>',
+    four: '<div class="fourwrap" id="four"></div>',
     pong: '<div class="ring table"><div class="net"></div><div class="paddle p0"></div><div class="paddle p1"></div><div class="dot"></div></div>',
   }[g];
   app.innerHTML = `<div class="play duel"><header>${name(0)}<h1 id="say">${DUEL[g][0]}</h1>${name(1)}</header>${scene}</div>`;
@@ -188,11 +193,15 @@ function drawDuel() {
     if (fresh && show) d.info.win === null ? tune(300, 200) : tune(523, 659, 784);
   } else if (g === 'draw') {
     const c = $('#call'), show = d.stage === 'show';
-    c.textContent = d.stage === 'wait' ? '…' : d.stage === 'go' ? 'TIREZ !' : d.info.early ? 'Trop tôt !' : d.picks.map(p => (p === null ? '—' : `${p} ms`)).join('  ·  ');
+    c.textContent = d.stage === 'wait' ? (d.info?.fake || '…') : d.stage === 'go' ? 'TIREZ !' : d.info.early ? 'Trop tôt !' : d.picks.map(p => (p === null ? '—' : `${p} ms`)).join('  ·  ');
     c.classList.toggle('go', d.stage === 'go');
     [0, 1].forEach(i => $('.ring .f' + i).classList.toggle('hit', show && d.info.win === 1 - i));
     say(show ? (d.info.win === null ? 'Égalité !' : `Point pour ${names[d.info.win]}`) : 'Main sur le holster');
+    c.classList.toggle('fake', !!d.info?.fake); if (d.stage === 'wait' && d.info?.fake && c.dataset.f !== d.info.fake) beep(900, 0.18, 'square'); c.dataset.f = d.info?.fake || '';
     if (fresh && d.stage === 'go') beep(1200, 0.3, 'square'); if (fresh && show) beep(90, 0.4, 'sawtooth', 0, 0.35);
+  } else if (g === 'four') {
+    $('#four').innerHTML = `<div class="side0 ${d.turn === 0 ? 'on' : ''}">${body(u.fighters[0].look)}</div>${fourBoard(d)}<div class="side1 ${d.turn === 1 ? 'on' : ''}">${body(u.fighters[1].look)}</div>`;
+    say(d.stage === 'show' ? (d.info.win === null ? 'Match nul !' : `${names[d.info.win]} aligne quatre !`) : `À ${names[d.turn]} de jouer`); if (fresh && d.n) beep(d.stage === 'show' ? 880 : 260, 0.12, 'triangle', 0.25, 0.25);
   } else if (g === 'pong' && fresh && d.n) beep(220, 0.3, 'square');
 }
 function duelLive(m) {
@@ -205,14 +214,24 @@ function duelLive(m) {
 // ---------- Karts : la course est calculée ici, voir race.js et kart3d.js ----------
 let kartView = null, motors = [];
 const raceSound = e => ({
-  beep: () => beep(440, 0.18, 'square'), go: () => beep(880, 0.6, 'square'), item: () => tune(784, 988), boost: () => beep(300, 0.35, 'sawtooth', 0, 0.12), mini: () => beep(520, 0.25, 'sawtooth', 0, 0.12), box: () => beep(1100, 0.08), drop: () => beep(500, 0.12), fire: () => beep(900, 0.25, 'sawtooth', 0, 0.1),
-  shield: () => tune(660, 880), block: () => beep(1300, 0.15, 'square', 0, 0.1), hit: () => { beep(200, 0.35, 'sawtooth', 0, 0.2); beep(140, 0.4, 'square', 0.08, 0.12); }, boom: () => { beep(70, 0.6, 'sawtooth', 0, 0.35); beep(48, 0.8, 'square', 0.04, 0.2); }, crash: () => beep(120, 0.18, 'square', 0, 0.2), bump: () => beep(95, 0.1, 'square', 0, 0.14), jump: () => beep(420, 0.2), land: () => beep(110, 0.12, 'triangle', 0, 0.2), done: () => tune(523, 659, 784, 1046),
+  beep: () => beep(440, 0.18, 'square'), go: () => beep(880, 0.6, 'square'), item: () => tune(784, 988), boost: () => beep(300, 0.35, 'sawtooth', 0, 0.12), drift: () => tune(880, 1175), lost: () => beep(160, 0.15, 'sawtooth', 0, 0.1), ready: () => beep(1250, 0.05, 'triangle', 0, 0.09), mini: () => beep(520, 0.25, 'sawtooth', 0, 0.12), box: () => beep(1100, 0.08), drop: () => beep(500, 0.12), fire: () => beep(900, 0.25, 'sawtooth', 0, 0.1),
+  star: () => tune(523, 659, 784, 1046, 1318), snail: () => { beep(420, 0.25, 'triangle', 0, 0.2); beep(300, 0.3, 'triangle', 0.2, 0.2); beep(200, 0.5, 'triangle', 0.42, 0.2); }, slow: () => { beep(320, 0.14, 'sawtooth', 0, 0.12); beep(190, 0.24, 'sawtooth', 0.12, 0.12); }, block: () => beep(1300, 0.15, 'square', 0, 0.1), hit: () => { beep(200, 0.35, 'sawtooth', 0, 0.2); beep(140, 0.4, 'square', 0.08, 0.12); }, boom: () => { beep(70, 0.6, 'sawtooth', 0, 0.35); beep(48, 0.8, 'square', 0.04, 0.2); }, crash: () => beep(120, 0.18, 'square', 0, 0.2), bump: () => beep(95, 0.1, 'square', 0, 0.14), jump: () => beep(420, 0.2), land: () => beep(110, 0.12, 'triangle', 0, 0.2), done: () => tune(523, 659, 784, 1046),
 }[e.type]?.());
 // Un ronronnement discret par pilote
 function engines(karts) {
   if (!audio || audio.state !== 'running') return;
   while (motors.length < karts.length) { const o = audio.createOscillator(), f = audio.createBiquadFilter(), g = audio.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 340; g.gain.value = 0; o.connect(f).connect(g).connect(audio.destination); o.start(); motors.push({ o, g }); }
   motors.forEach((m, i) => { const k = karts[i], now = audio.currentTime; m.g.gain.setTargetAtTime(k && k.done === null ? 0.028 / Math.sqrt(karts.length) : 0, now, 0.1); if (k) m.o.frequency.setTargetAtTime(48 + i * 5 + k.v * 2.3 + (k.boost ? 30 : 0), now, 0.06); });
+}
+const arenaSound = e => ({
+  beep: () => raceSound(e), go: () => raceSound(e), hit: () => beep(130, 0.08, 'square', 0, 0.1), smash: () => { beep(190, 0.16, 'sawtooth', 0, 0.2); beep(90, 0.2, 'square', 0.02, 0.18); }, dash: () => beep(500, 0.09, 'sawtooth', 0, 0.06), fall: () => { beep(520, 0.12); beep(330, 0.14, 'triangle', 0.1); beep(180, 0.3, 'triangle', 0.22); }, ko: () => { beep(240, 0.2, 'sawtooth', 0, 0.2); beep(120, 0.35, 'square', 0.12, 0.16); }, boom: () => raceSound({ type: 'boom' }), shoot: () => beep(state.round.type === 'archer' ? 900 : 620, 0.05, 'square', 0, 0.05), hurt: () => beep(170, 0.14, 'sawtooth', 0, 0.16), splat: () => beep(260, 0.07, 'triangle', 0, 0.16), pick: () => tune(784, 1046), serve: () => beep(1400, 0.06, 'triangle', 0, 0.12), drink: () => { beep(520, 0.09, 'sine', 0, 0.22); beep(390, 0.1, 'sine', 0.12, 0.22); beep(620, 0.12, 'sine', 0.24, 0.22); tune(659, 880); }, jump: () => beep(430, 0.12, 'triangle', 0, 0.1), burn: () => beep(80, 0.5, 'sawtooth', 0, 0.28), kick: () => beep(150, 0.1, 'triangle', 0, 0.3), but: () => { tune(523, 659, 784, 1046, 1318); beep(65, 0.7, 'sawtooth', 0, 0.25); }, goal: () => tune(659, 784, 1046), wave: () => { beep(98, 0.6, 'sawtooth', 0, 0.2); beep(104, 0.6, 'sawtooth', 0.05, 0.2); }, zone: () => tune(660, 550), round: () => tune(440, 660), eat: () => beep(980, 0.04, 'triangle', 0, 0.08), warn: () => { beep(300, 0.1, 'square', 0, 0.08); beep(300, 0.1, 'square', 0.16, 0.08); }, fin: () => tune(523, 659, 784, 1046), light: () => (e.v === 'red' ? beep(150, 0.35, 'square', 0, 0.22) : e.v === 'green' ? tune(660, 880) : beep(440, 0.12, 'square', 0, 0.12)),
+}[e.type]?.());
+async function renderArena() {
+  const s = state; app.innerHTML = '<div class="kart"><div class="center"><h1>En place…</h1></div></div>';
+  const root = $('.kart'), { openArena } = await import('/arena3d.js'); await document.fonts?.ready; await new Promise(r => setTimeout(r, 30));
+  if (!root.isConnected || kartView) return;
+  kartView = openArena(root, { game: s.round.type, racers: s.racers, on: { dash: (d, r) => net.send({ t: 'race', d, r }), end: r => net.send({ t: 'race', r, over: true }), sound: arenaSound } });
+  for (const p of s.players) if (!p.online) kartView.pad(p.id, { off: true });
 }
 async function renderKart() {
   const s = state;
@@ -226,19 +245,20 @@ async function renderKart() {
 
 // Épreuves en plusieurs étapes
 function renderStage() {
+  if (CREATE[state.st.stage]) return renderCreative();
   const s = state, { st, round: r } = s, k = st.stage, hero = st.hero;
   const done = `<ul id="done" class="done">${s.players.map(chip).join('')}</ul>`, timer = '<div class="timer"><i></i></div><p class="left" id="left"></p>';
   const spot = (title, text = '') => `<div class="spot"><div class="champ">${body(hero.look)}</div><div><p class="kind">${title}</p>${text ? `<h1>${esc(text)}</h1>` : ''}</div></div>`;
   const rule = t => `<p class="rule">${t}</p>`;
   const html = {
     count: () => `<h1>${esc(r.q)}</h1>${timer}${rule('Répondez en secret, puis devinez le total')}`,
-    write: () => `<h1>${esc(r.q)}</h1>${timer}${rule(r.type === 'bluff' ? 'Inventez une fausse réponse crédible' : 'Écrivez votre réponse, elle reste anonyme')}`,
+    write: () => `<h1>${esc(r.q)}</h1>${timer}${rule({ bluff: 'Inventez une fausse réponse crédible', punch: 'Écrivez la fin la plus drôle, sans pitié' }[r.type] || 'Écrivez votre réponse, elle reste anonyme')}`,
     pick: () => r.type === 'bluff' ? `<h1>${esc(r.q)}</h1>${timer}<div class="answers opts${st.opts.length > 5 ? " three" : ""}">${st.opts.map((o, i) => `<div class="c${i % 4}"><span>${esc(o)}</span></div>`).join('')}</div>` : `<p class="kind">${esc(r.q)}</p><h1 class="quote">« ${esc(st.text)} »</h1>${timer}${rule(`Qui a écrit ça ? Réponse ${st.n + 1} sur ${st.of}`)}`,
     talk: () => `<h1>Décrivez votre mot en un indice</h1>${timer}<ol class="order">${st.order.map(id => chip({ ...player(id), done: false })).join('')}</ol>${rule('Parlez dans cet ordre. Votez quand vous avez un doute.')}`,
     vote: () => `<h1>Qui est l’imposteur ?</h1>${timer}${rule('Votez sur vos téléphones')}`,
     choose: () => `${spot(`${esc(hero.name)} sur la sellette`, 'Vérité ou action ?')}${timer}`,
     do: () => `${spot(`${esc(hero.name)} · ${st.kind === 'truth' ? 'Vérité' : 'Action'}`, st.text)}${timer}${rule('Votez quand c’est terminé')}`,
-    ready: () => `${spot('7 secondes', `${hero.name}, prépare-toi`)}${timer}`,
+    ready: () => `${spot(r.type === 'mime' ? 'Mime et imitations' : '7 secondes', `${hero.name}, prépare-toi`)}${timer}${r.type === 'mime' ? rule('Pas un mot, pas un bruit. Les autres devinent à voix haute.') : ''}`,
     go: () => `${spot(esc(hero.name), st.text)}${timer}`,
     judge: () => `${spot(esc(hero.name), 'Trois bonnes réponses ?')}${timer}${rule(esc(st.text))}`,
     read: () => `<p class="kind">Pendant les trois prochaines épreuves</p><h1>${esc(st.text)}</h1>${timer}`,
@@ -251,12 +271,13 @@ function renderStage() {
 function renderPlay() {
   if (state.st) return renderStage();
   if (state.round.type === 'kart') return renderKart();
+  if (isArena(state.round.type)) return renderArena();
   const s = state, r = s.round, born = performance.now() - s.elapsed;
   const done = `<ul id="done" class="done">${s.players.map(chip).join('')}</ul>`;
   const timer = '<div class="timer"><i></i></div><p class="left" id="left"></p>';
   if (r.type === 'reflex') {
-    document.body.dataset.signal = s.go ? 'go' : 'wait';
-    app.innerHTML = `<div class="center"><h1 class="huge">${s.go ? 'MAINTENANT !' : 'Attendez…'}</h1></div>${done}`;
+    document.body.dataset.signal = s.go ? 'go' : s.fake ? 'fake' : 'wait';
+    app.innerHTML = `<div class="center"><h1 class="huge">${s.go ? 'MAINTENANT !' : s.fake || 'Attendez…'}</h1></div>${done}`; if (s.fake) beep(880, 0.2, 'square');
     if (s.go) beep(1046, 0.4, 'square');
     return;
   }
@@ -322,7 +343,8 @@ function renderReveal() {
     tune(523, 659, 784, 1046); return confetti(2500);
   }
   let html = '';
-  if (r.type === 'quiz') {
+  if ((html = creativeReveal(r, res))) {
+  } else if (r.type === 'quiz') {
     html = `<div class="answers n${r.choices.length}">${r.choices.map((c, i) => `<div class="c${i} ${i === res.solution ? 'right' : 'wrong'}"><b>${i === res.solution ? '✓' : LETTERS[i]}</b><span>${esc(c)}</span><em>${res.counts[i]}</em></div>`).join('')}</div>`;
     const fast = res.rows.filter(o => o.ok).sort((a, b) => b.pts - a.pts)[0];
     html += `<p class="rule">${fast ? `Le plus rapide : ${esc(player(fast.id).name)}` : 'Personne n’a trouvé !'}</p>`;
@@ -348,16 +370,17 @@ function renderReveal() {
     const max = res.tally[0]?.n || 1;
     html = `<p class="solution">${res.solution ? esc(res.solution) : 'Aucun vote'}</p><ol class="rows">${res.tally.slice(0, 5).map(t => `<li>${face(player(t.id).look)}<span>${esc(player(t.id).name)}</span><div class="meter"><i style="width:${t.n / max * 100}%"></i></div><b>${t.n} vote${t.n > 1 ? 's' : ''}</b></li>`).join('')}</ol>`;
   } else {
-    const fmt = { estimate: v => amount(v, r.unit), reflex: v => `${v} ms`, tap: v => `${v} coups`, chrono: secs, kart: v => v }[r.type] || (v => scoreText(r.type, v));
+    const fmt = { estimate: v => amount(v, r.unit), reflex: v => `${v} ms`, tap: v => `${v} coups`, chrono: secs, kart: v => v, bomb: v => v }[r.type] || (isArena(r.type) ? v => v : v => scoreText(r.type, v));
     const sol = { estimate: () => amount(res.solution, r.unit), chrono: () => `Objectif : ${res.solution} s` }[r.type]?.();
     const ranked = res.rows.filter(o => !o.early && !o.bet), early = res.rows.filter(o => o.early);
-    html = `${sol ? `<p class="solution">${esc(sol)}</p>` : ''}<ol class="rows">${ranked.slice(0, 8).map(o => `<li><b class="rk">${o.rank}</b>${face(player(o.id).look)}<span>${esc(player(o.id).name)}</span><em>${esc(fmt(o.label))}</em><b>+${nf(o.pts)}</b></li>`).join('') || '<li><span>Aucune réponse</span></li>'}</ol>
-      ${r.type === 'kart' && res.right + res.wrong ? `<p class="rule">${res.right} pari${res.right > 1 ? 's' : ''} gagné${res.right > 1 ? 's' : ''} sur ${res.right + res.wrong}</p>` : ''}
+    html = `${sol ? `<p class="solution">${esc(sol)}</p>` : ''}<ol class="rows">${ranked.slice(0, 8).map(o => `<li><b class="rk">${o.rank}</b>${face(player(o.id).look)}<span>${esc(player(o.id).name)}</span><em>${esc(fmt(o.label))}${o.style ? ` · dérapage +${o.style}` : ''}</em><b>+${nf(o.pts)}</b></li>`).join('') || '<li><span>Aucune réponse</span></li>'}</ol>
+      ${res.right + res.wrong ? `<p class="rule">${res.right} pari${res.right > 1 ? 's' : ''} gagné${res.right > 1 ? 's' : ''} sur ${res.right + res.wrong}</p>` : ''}
       ${early.length ? `<p class="rule">Trop tôt : ${early.map(o => esc(player(o.id).name)).join(', ')}</p>` : ''}`;
   }
   // Épreuves avec un vainqueur : il a droit à son moment
-  const top = [...res.rows].filter(o => !o.bet).sort((a, b) => b.pts - a.pts)[0], star = top && top.pts >= 300 && !['vote', 'never', 'dilemma', 'dare', 'seven', 'spy'].includes(r.type);
+  const top = [...res.rows].filter(o => !o.bet).sort((a, b) => b.pts - a.pts)[0], star = top && top.pts >= 300 && !['vote', 'never', 'dilemma', 'dare', 'seven', 'spy', 'bomb'].includes(r.type);
   app.innerHTML = `<div class="play"><h1>${esc(r.q || RULES[r.type][0])}</h1>${star ? `<div class="with-star"><div>${html}</div>${champion(top.id, `+${nf(top.pts)} points`)}</div>` : html}</div>`;
+  if (r.type === 'draw') inkAll($('#ink'), res.ink);
   tune(523, 659, 784); if (star) confetti(1600);
 }
 
@@ -418,22 +441,25 @@ document.addEventListener('keydown', e => {
 
 // ---------- Musique ----------
 let music = null, song = '', volume = store.get('volume') ?? 2;
-const LOUD = [0, 0.28, 0.6], soundButton = () => `<button class="ghost sound" title="Musique">${!audio || audio.state !== 'running' ? '🔈 Son' : ['🔇', '🔉', '🔊'][volume]}</button>`;
+const LOUD = [0, 0.2, 0.42], soundButton = () => `<button class="ghost sound" title="Musique">${!audio || audio.state !== 'running' ? '🔈 Son' : ['🔇', '🔉', '🔊'][volume]}</button>`;
 function jukebox(name, o = {}) { song = [name, o]; if (!audio || audio.state !== 'running') return; music ||= Music.create(audio); music.volume(LOUD[volume]); music.play(name, o); }
 function wakeAudio() { try { audio ||= new AudioContext(); audio.resume().then(() => { if (song) jukebox(...song); document.querySelectorAll('.sound').forEach(b => { b.outerHTML = soundButton(); }); }); } catch {} }
 ['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { if (!audio || audio.state !== 'running') wakeAudio(); }));
 document.addEventListener('click', e => { const b = e.target.closest('.sound'); if (!b) return; if (!b.textContent.includes("🔈")) { volume = (volume + 2) % 3; store.set('volume', volume); music?.volume(LOUD[volume]); b.outerHTML = soundButton(); } });
 // Chaque jeu a son air : un thème par famille, dans un ton et à une vitesse propres à l'épreuve.
 const AIR = { dino: ['jeu'], fruit: ['jeu', { shift: 2 }], rocket: ['jeu', { shift: -3, rate: 1.08 }], stack: ['jeu', { shift: -5, rate: 0.86 }], simon: ['salon', { shift: 5, rate: 1.15 }], mole: ['rigolo', { rate: 1.22 }], stroop: ['rigolo', { shift: 3, rate: 1.15 }], calc: ['jeu', { shift: 4, rate: 1.05 }], tap: ['kart', { shift: -2, rate: 1.05 }], reflex: ['question', { shift: -4, rate: 0.8 }], chrono: ['question', { shift: 3, rate: 0.9 }],
+  snake: ['jeu', { shift: -4, rate: 0.95 }], brick: ['kart', { shift: -3, rate: 0.95 }], catch: ['rigolo', { shift: 2, rate: 1.1 }], drunk: ['salon', { shift: -3, rate: 1.08 }], jump: ['jeu', { shift: 3 }], pairs: ['question', { shift: 4, rate: 1.05 }], bouncer: ['duel', { shift: 3, rate: 0.95 }], hoops: ['rigolo', { shift: -2, rate: 1.15 }], bomb: ['roue', { rate: 1.05 }],
+  sumo: ['duel', { rate: 1.02 }], light: ['question', { shift: 2, rate: 1.12 }], tron: ['jeu', { shift: -2, rate: 1.1 }], heli: ['duel', { shift: 3, rate: 1.08 }], hill: ['jeu', { shift: 2, rate: 1.05 }], zombie: ['question', { shift: -4, rate: 1.25 }], derby: ['kart', { shift: -4 }], fall: ['rigolo', { shift: 3, rate: 1.2 }], ice: ['salon', { shift: 5, rate: 1.18 }], lava: ['duel', { shift: -3, rate: 1.12 }], foot: ['kart', { shift: 3 }], snakes: ['jeu', { shift: -5, rate: 1.05 }], archer: ['duel', { shift: -1 }],
+  draw: ['rigolo', { shift: 1 }], punch: ['salon', { shift: 2, rate: 1.05 }], mime: ['kart', { shift: -1, rate: 0.95 }], four: ['question', { shift: -3 }],
   quiz: ['question'], estimate: ['question', { shift: 2 }], vote: ['rigolo'], never: ['rigolo', { shift: -3, rate: 0.95 }], dilemma: ['salon', { shift: 3, rate: 1.12 }], count: ['question', { shift: 5, rate: 1.08 }], bluff: ['question', { shift: -2, rate: 1.1 }], author: ['salon', { shift: -2 }], spy: ['question', { shift: -5, rate: 0.92 }], dare: ['duel', { shift: -2, rate: 0.9 }], seven: ['kart', { shift: 3 }], curse: ['question', { shift: -7, rate: 0.85 }],
-  rps: ['duel'], tug: ['duel', { shift: 2, rate: 1.15 }], draw: ['duel', { shift: -4, rate: 0.8 }], penalty: ['jeu', { shift: -2, rate: 0.95 }], pong: ['jeu', { shift: 5 }] };
+  rps: ['duel'], tug: ['duel', { shift: 2, rate: 1.15 }], cowboy: ['duel', { shift: -4, rate: 0.8 }], penalty: ['jeu', { shift: -2, rate: 0.95 }], pong: ['jeu', { shift: 5 }] };
 function pickSong(s) {
   if (!midnight.hidden) return jukebox('victoire');
   if (s.phase === 'lobby' || s.phase === 'scores') return jukebox('salon');
   if (s.phase === 'end') return s.finale?.step === 'podium' ? (song[0] === 'victoire' ? 0 : jukebox('roue', { rate: 0.8 })) : s.finale?.step === 'shame' ? jukebox('honte') : jukebox('salon');
   if (s.phase === 'drinks') return s.bar?.step === 'wheels' ? jukebox('roue') : jukebox('rigolo', { shift: 2, rate: 1.1 });
   if (s.round?.type === 'kart') return jukebox('kart', s.phase === 'play' ? {} : { rate: 0.8 });
-  const a = AIR[s.round?.type === 'duel' ? s.round.game : s.round?.type]; if (a) jukebox(a[0], a[1]);
+  const a = AIR[s.round?.type === 'duel' ? (s.round.game === 'draw' ? 'cowboy' : s.round.game) : s.round?.type]; if (a) jukebox(a[0], a[1]);
 }
 
 // ---------- Minuit ----------
