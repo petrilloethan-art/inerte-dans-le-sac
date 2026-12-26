@@ -47,13 +47,13 @@ function render() {
   const k = [s.phase, s.idx, s.go, s.fake, s.paused, s.st?.stage, s.st?.n, s.bar?.n, s.finale?.step].join('|');
   if (s.phase === 'lobby') return renderLobby();
     if (k === key && ['reveal', 'scores', 'drinks', 'end'].includes(s.phase)) return drawStrip();
-  if (k === key) { if (s.duel) return drawDuel(); if (s.phase === 'bet') return drawBets(); if (CREATE[s.st?.stage]) return updateCreative(); return updateDone(); }
+  if (k === key) { if (s.duel) return drawDuel(); if (s.jass) return JassUI.updateTv(app, s); if (s.phase === 'bet') return drawBets(); if (CREATE[s.st?.stage]) return updateCreative(); return updateDone(); }
   key = k; pickSong(s);
   clearInterval(clock);
   kartView?.stop(); kartView = null;
   document.body.dataset.signal = '';
   if (setupBox.open) setupBox.close();
-  ({ intro: renderIntro, bet: renderBet, play: s.duel ? renderDuel : renderPlay, reveal: renderReveal, drinks: renderDrinks, scores: renderScores, end: renderEnd })[s.phase]();
+  ({ intro: renderIntro, bet: renderBet, play: s.duel ? renderDuel : s.jass ? () => JassUI.openTv(app, s) : renderPlay, reveal: renderReveal, drinks: renderDrinks, scores: renderScores, end: renderEnd })[s.phase]();
   renderBar();
 }
 
@@ -140,6 +140,7 @@ function renderIntro() {
   if (state.duel) return renderVersus();
   const { round: r, idx, total, double } = state, [name, rule] = RULES[r.type];
   if (isArena(r.type)) { setTimeout(async () => { try { await document.fonts.load('700 38px "Barlow"'); (await import('/arena3d.js')).preload(); } catch {} }, 400); return renderGrid('intro'); }
+  if (r.type === 'jass') return renderGrid('intro');
   if (r.type === 'kart') { setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); (await import('/kart3d.js')).preload(); } catch {} }, 500); return renderGrid('intro'); }
   app.innerHTML = `<div class="center"><p class="step">Épreuve ${idx + 1} sur ${total}</p>${r.q ? `<p class="kind">${name}</p><h1>${esc(r.q)}</h1>` : `<h1 class="huge">${name}</h1>`}<p class="rule">${r.type === 'chrono' ? `Appuie à ${r.target} secondes pile. Le compteur va disparaître.` : rule}</p>${double ? '<p class="double">Dernière épreuve : points doublés</p>' : ''}</div>`;
   tune(392, 523);
@@ -155,6 +156,7 @@ function renderVersus() {
 const isArena = t => !!catalog?.minis.find(m => m.id === t)?.arena;
 function renderGrid(phase) {
   const g = state.grid, bet = phase === 'bet', [name, rule] = RULES[state.round.type];
+  if (state.round.type === 'jass') { app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1>${JassUI.versus(g)}${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${rule}</p>`}</div>`; return tune(196, 262, 330, 392); }
   app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1><div class="starters ${g.length > 5 ? 'many' : ''}">${g.map(p => `<div>${body(p.look)}<strong>${esc(p.name)}</strong></div>`).join('')}</div>${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${rule}</p>`}</div>`;
   tune(196, 262, 330, 392);
 }
@@ -350,6 +352,7 @@ function renderReveal() {
     app.innerHTML = `<div class="center"><p class="kind">${DUEL[r.game][0]}</p><h1 class="huge">${esc(w.name)} gagne !</h1>${champion(w.id, '+' + nf(res.rows.find(o => o.id === w.id)?.pts || 0) + ' points')}<p class="rule">${n ? `${res.right} pari${res.right > 1 ? 's' : ''} gagné${res.right > 1 ? 's' : ''} sur ${n}` : 'Personne n’avait parié'}</p></div>`;
     tune(523, 659, 784, 1046); return confetti(2500);
   }
+  if (r.type === 'jass' && res.jass) { const w = res.jass.winner, n = res.right + res.wrong; app.innerHTML = `<div class="play"><h1>${w === null || w < 0 ? 'Égalité !' : `${JassUI.pair(s.grid, w)} gagnent !`}</h1>${JassUI.reveal(s.grid, res.jass)}${n ? `<p class="rule">${res.right} pari${res.right > 1 ? 's' : ''} gagné${res.right > 1 ? 's' : ''} sur ${n}</p>` : ''}</div>`; tune(523, 659, 784); return confetti(1600); }
   let html = '';
   if ((html = creativeReveal(r, res))) {
   } else if (r.type === 'quiz') {
@@ -455,7 +458,7 @@ function wakeAudio() { try { audio ||= new AudioContext(); audio.resume().then((
 ['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { if (!audio || audio.state !== 'running') wakeAudio(); }));
 document.addEventListener('click', e => { const b = e.target.closest('.sound'); if (!b) return; if (!b.textContent.includes("🔈")) { volume = (volume + 2) % 3; store.set('volume', volume); music?.volume(LOUD[volume]); b.outerHTML = soundButton(); } });
 // Chaque jeu a son air : un thème par famille, dans un ton et à une vitesse propres à l'épreuve.
-const AIR = { dino: ['jeu'], fruit: ['jeu', { shift: 2 }], rocket: ['jeu', { shift: -3, rate: 1.08 }], stack: ['jeu', { shift: -5, rate: 0.86 }], simon: ['salon', { shift: 5, rate: 1.15 }], mole: ['rigolo', { rate: 1.22 }], stroop: ['rigolo', { shift: 3, rate: 1.15 }], calc: ['jeu', { shift: 4, rate: 1.05 }], tap: ['kart', { shift: -2, rate: 1.05 }], reflex: ['question', { shift: -4, rate: 0.8 }], chrono: ['question', { shift: 3, rate: 0.9 }],
+const AIR = { jass: ['salon', { shift: -4, rate: 0.82 }], dino: ['jeu'], fruit: ['jeu', { shift: 2 }], rocket: ['jeu', { shift: -3, rate: 1.08 }], stack: ['jeu', { shift: -5, rate: 0.86 }], simon: ['salon', { shift: 5, rate: 1.15 }], mole: ['rigolo', { rate: 1.22 }], stroop: ['rigolo', { shift: 3, rate: 1.15 }], calc: ['jeu', { shift: 4, rate: 1.05 }], tap: ['kart', { shift: -2, rate: 1.05 }], reflex: ['question', { shift: -4, rate: 0.8 }], chrono: ['question', { shift: 3, rate: 0.9 }],
   snake: ['jeu', { shift: -4, rate: 0.95 }], brick: ['kart', { shift: -3, rate: 0.95 }], catch: ['rigolo', { shift: 2, rate: 1.1 }], drunk: ['salon', { shift: -3, rate: 1.08 }], jump: ['jeu', { shift: 3 }], pairs: ['question', { shift: 4, rate: 1.05 }], bouncer: ['duel', { shift: 3, rate: 0.95 }], hoops: ['rigolo', { shift: -2, rate: 1.15 }], bomb: ['roue', { rate: 1.05 }],
   sumo: ['duel', { rate: 1.02 }], light: ['question', { shift: 2, rate: 1.12 }], tron: ['jeu', { shift: -2, rate: 1.1 }], heli: ['duel', { shift: 3, rate: 1.08 }], hill: ['jeu', { shift: 2, rate: 1.05 }], zombie: ['question', { shift: -4, rate: 1.25 }], derby: ['kart', { shift: -4 }], fall: ['rigolo', { shift: 3, rate: 1.2 }], ice: ['salon', { shift: 5, rate: 1.18 }], lava: ['duel', { shift: -3, rate: 1.12 }], foot: ['kart', { shift: 3 }], snakes: ['jeu', { shift: -5, rate: 1.05 }], archer: ['duel', { shift: -1 }],
   draw: ['rigolo', { shift: 1 }], punch: ['salon', { shift: 2, rate: 1.05 }], mime: ['kart', { shift: -1, rate: 0.95 }], four: ['question', { shift: -3 }],

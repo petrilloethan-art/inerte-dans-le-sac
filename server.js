@@ -21,6 +21,7 @@ const content = require('./lib/content');
 const { ARENAS, ARENA_MAX } = require('./lib/arenes');
 const ARENA_IDS = ARENAS.map(a => a.id), onTv = t => t === 'kart' || ARENA_IDS.includes(t); // épreuves calculées par l'écran TV
 const MINI_LIST = [
+  { id: 'jass', name: 'Jass', icon: '♠️', desc: 'Le chibre à quatre, deux contre deux', cards: true },
   { id: 'kart', name: 'Karts 3D', icon: '🏎️', desc: 'Écran partagé, 4 pilotes, les autres parient' },
   ...ARENAS,
   { id: 'dino', name: 'Dino', icon: '🦖', desc: 'Saute les cactus, cours loin', time: 60 },
@@ -48,13 +49,15 @@ const { WHEELS, methods } = require('./lib/party');
 const { STAGED, methods: stageMethods } = require('./lib/epreuves');
 const { makeBots, MAX_BOTS } = require('./lib/bots');
 const { Duel, DUELS } = require('./lib/duel');
+const { Jass } = require('./lib/jass');
 const DUEL_IDS = DUELS.map(d => d.id);
 const MINIS = MINI_LIST.map(m => m.id);
 const SCORED = Object.fromEntries(MINI_LIST.filter(m => m.time).map(m => [m.id, m.time * 1000])); // le téléphone envoie un score
 const CATALOG = { cats: content.catalog, minis: MINI_LIST, duels: DUELS, wheels: WHEELS, spicy: content.spicyCounts };
 
 const CAT_IDS = content.catalog.map(c => c.id);
-const DEFAULTS = { cats: [], minis: [...MINIS], duels: [...DUEL_IDS], mix: 'mix', count: 12, spicy: 0, auto: false, drink: true, bots: 5, level: 1 };
+const DEFAULTS = { cats: [], minis: MINIS.filter(m => m !== 'jass'), // le jass prend plusieurs minutes : à cocher soi-même
+  duels: [...DUEL_IDS], mix: 'mix', count: 12, spicy: 0, auto: false, drink: true, bots: 5, level: 1 };
 const NO_BOTS = ['dessin', 'mime', 'imposteur', 'regle']; // épreuves qui n'ont de sens qu'entre humains
 const KNOWN = ['v14', ...MINIS, ...DUEL_IDS, ...CAT_IDS];
 const axis = v => (Number.isFinite(v) && Math.abs(v) <= 1.01 ? Math.round(v * 100) / 100 : undefined);
@@ -82,6 +85,7 @@ function cleanRound(r) {
   if (!r || typeof r !== 'object') return null;
   if (r.type === 'reflex' || r.type === 'tap' || r.type === 'bomb') return { type: r.type };
   if (onTv(r.type)) return { type: r.type };
+  if (r.type === 'jass') return { type: 'jass', goal: [500, 1000].includes(r.goal) ? r.goal : 0, weis: r.weis !== false };
   if (r.type === 'duel') return DUEL_IDS.includes(r.game) ? { type: 'duel', game: r.game } : null;
   if (Object.hasOwn(SCORED, r.type)) return { type: r.type, seed: Number.isInteger(r.seed) ? Math.abs(r.seed) % 1e9 : 1 };
   if (r.type === 'chrono') return { type: 'chrono', target: Math.min(15, Math.max(5, Math.round(Number(r.target)) || 10)) };
@@ -134,7 +138,7 @@ const fresh = () => ({ score: 0, gain: 0, sips: 0, immune: false, sec: false });
 class Room {
   constructor(code, key) {
     Object.assign(this, {
-      code, key, tv: null, players: [], phase: 'lobby', rounds: [], idx: -1, used: new Set(), settings: cleanSettings(DEFAULTS), custom: [], chefId: null, duel: null, race: null, grid: null, st: null, rule: null, quick: null, tab: null, bar: null, barN: 0, steps: [], finale: null, hall: new Map(), counted: false,
+      code, key, tv: null, players: [], phase: 'lobby', rounds: [], idx: -1, used: new Set(), settings: cleanSettings(DEFAULTS), custom: [], chefId: null, duel: null, race: null, grid: null, jass: null, st: null, rule: null, quick: null, tab: null, bar: null, barN: 0, steps: [], finale: null, hall: new Map(), counted: false,
       paused: false, go: false, answers: new Map(), result: null, timer: null, liveTimer: null,
       startedAt: 0, endsAt: 0, touched: Date.now(),
     });
@@ -144,7 +148,7 @@ class Room {
   get chef() { return this.players.find(p => p.ws && !p.bot && p.id === this.chefId) || this.players.find(p => p.ws && !p.bot); }
   get humans() { return this.players.filter(p => p.ws && !p.bot); }
   get solo() { return this.players.some(p => p.bot); }
-  get sober() { return this.solo && !!this.quick; } // un seul jeu contre des robots : sans gorgées
+  get sober() { return this.solo && !!this.quick && this.humans.length < 2; } // un seul jeu contre des robots : sans gorgées
   get seen() { return `${this.phase}${this.idx}${this.phase === 'drinks' ? '.' + this.barN : this.phase === 'end' ? this.finale?.step || '' : ''}`; }
   get auto() { return this.settings.auto; }
 
@@ -167,11 +171,11 @@ class Room {
       seen: this.seen, bar: this.phase === 'drinks' ? this.bar : null, finale: this.phase === 'end' ? this.finale : null,
       rule: this.rule && this.idx <= this.rule.until && !['lobby', 'end'].includes(this.phase) && r?.type !== 'curse' ? this.rule.text : null,
       t: 'state', quick: this.quick, humans: this.humans.length, code: this.code, phase: this.phase, paused: this.paused, idx: this.idx, total: this.rounds.length,
-      double: this.double, go: this.go, fake: this.fake || undefined, racers: this.phase === 'play' && this.race ? this.race.racers : undefined, grid: this.gridView(),
+      double: this.double, go: this.go, fake: this.fake || undefined, racers: this.phase === 'play' && this.race ? this.race.racers : undefined, grid: this.gridView(), jass: this.phase === 'play' && this.jass ? this.jass.view() : undefined,
       remaining: this.endsAt && this.st?.stage !== 'hot' ? Math.max(0, this.endsAt - Date.now()) : 0,
       elapsed: Date.now() - this.startedAt,
       // La bonne réponse n'est jamais envoyée ici : elle arrive avec le résultat.
-      round: inRound ? { type: r.type, game: r.game, q: ['dare', 'seven', 'curse', 'draw', 'mime'].includes(r.type) ? undefined : r.q, choices: this.phase === 'intro' && !r.duo ? undefined : r.choices, pair: r.pair, unit: r.unit, target: r.target, seed: this.phase === 'play' ? r.seed : undefined } : null,
+      round: inRound ? { type: r.type, game: r.game, q: ['dare', 'seven', 'curse', 'draw', 'mime'].includes(r.type) ? undefined : r.q, choices: this.phase === 'intro' && !r.duo ? undefined : r.choices, pair: r.pair, unit: r.unit, target: r.target, goal: r.goal, seed: this.phase === 'play' ? r.seed : undefined } : null,
     };
   }
   duelView(p) {
@@ -183,7 +187,7 @@ class Room {
       fighters: d.ids.map(id => { const o = this.players.find(x => x.id === id); return o ? { id, name: o.name, look: o.look } : { id, name: '?', look: {} }; }),
     };
   }
-  gridView() { return this.grid && ['intro', 'bet', 'play', 'reveal'].includes(this.phase) ? this.grid.ids.map(id => this.players.find(p => p.id === id)).filter(Boolean).map(({ id, name, look }) => ({ id, name, look })) : null; }
+  gridView() { return this.grid && ['intro', 'bet', 'play', 'reveal'].includes(this.phase) ? this.grid.ids.map(id => this.players.find(p => p.id === id) || (this.round?.type === 'jass' ? { id, name: 'Robot', look: {} } : null)).filter(Boolean).map(({ id, name, look }) => ({ id, name, look })) : null; }
   ranking() { return [...this.players].sort((a, b) => b.score - a.score); }
   rankOf(p) { return 1 + this.players.filter(o => o.score > p.score).length; }
 
@@ -200,7 +204,7 @@ class Room {
     if (!p.ws) return;
     const reveal = this.phase === 'reveal';
     send(p.ws, {
-      ...this.base(), st: this.stageView(p),
+      ...this.base(), st: this.stageView(p), jass: this.phase === 'play' && this.jass ? this.jass.view(this.grid.ids.indexOf(p.id)) : undefined,
       me: { id: p.id, name: p.name, look: p.look, score: p.score, rank: this.rankOf(p), of: this.players.length, done: this.isDone(p), gain: p.gain,
         sips: p.sips, immune: p.immune },
       drink: this.settings.drink,
@@ -218,7 +222,7 @@ class Room {
     send(this.tv, {
       t: 'snapshot', data: {
         code: this.code, rule: this.rule, rounds: this.rounds, idx: this.idx, settings: this.settings, known: KNOWN, chefId: this.chefId, ended: this.phase === 'end', counted: this.counted, hall: this.hallView(),
-        quick: this.quick, bots: this.quick ? [] : this.players.filter(p => p.bot).map(({ name, look, score, sips, level }) => ({ name, look, score, sips, level })), players: this.players.filter(p => !p.bot).map(({ id, token, name, look, score, sips }) => ({ id, token, name, look, score, sips })),
+        quick: this.quick, bots: this.quick ? [] : this.players.filter(p => p.bot && !p.temp).map(({ name, look, score, sips, level }) => ({ name, look, score, sips, level })), players: this.players.filter(p => !p.bot).map(({ id, token, name, look, score, sips }) => ({ id, token, name, look, score, sips })),
       },
     });
   }
@@ -269,9 +273,10 @@ class Room {
     if (!this.humans.length) return send(by, { t: 'error', msg: 'Rejoins d’abord la partie avec un téléphone.' });
     if (this.phase === 'end') this.clear();
     const bots = Math.min(MAX_BOTS, Math.max(1, Math.round(Number(m.bots)) || 1)), level = [0, 1, 2].includes(m.level) ? m.level : 1;
-    this.quick = { game: m.game, bots, level };
-    if (this.humans.length === 1) this.players.push(...makeBots(this, bots, level, SPEED, fresh));
-    this.rounds = art ? content.draw(Math.min(5, Math.max(3, this.humans.length)), [m.game], 0, this.used) : [duel ? { type: 'duel', game: m.game } : cleanRound({ type: m.game, target: 7 + crypto.randomInt(6), seed: crypto.randomInt(1e9) })];
+    const goal = [500, 1000].includes(m.goal) ? m.goal : 0, weis = m.weis !== false; this.quick = { game: m.game, bots, level, ...(m.game === 'jass' && { goal, weis }) };
+    if (m.game === 'jass') this.players.push(...makeBots(this, Math.max(0, 4 - this.humans.length), level, SPEED, fresh)); // des robots prennent les chaises vides
+    else if (this.humans.length === 1) this.players.push(...makeBots(this, bots, level, SPEED, fresh));
+    this.rounds = art ? content.draw(Math.min(5, Math.max(3, this.humans.length)), [m.game], 0, this.used) : [duel ? { type: 'duel', game: m.game } : cleanRound({ type: m.game, goal, weis, target: 7 + crypto.randomInt(6), seed: crypto.randomInt(1e9) })];
     this.begin();
   }
   begin() {
@@ -306,7 +311,7 @@ class Room {
     this.result = null;
     this.go = false; this.fake = null;
     this.players.forEach(p => { p.gain = 0; });
-    this.stopDuel();
+    this.stopDuel(); this.players = this.players.filter(p => !p.temp);
     if (this.round?.duo) { // deux noms au hasard
       const pair = shuffle(this.active()).slice(0, 2); this.rounds[this.idx] = pair.length < 2 ? { type: 'reflex' } : { ...this.round, choices: pair.map(p => p.name), pair: pair.map(p => p.id) };
     }
@@ -323,6 +328,16 @@ class Room {
         return this.push();
       }
     }
+    if (this.round.type === 'jass') { // quatre chaises : ceux qui ont le moins joué, puis des robots s'il en manque
+      const people = shuffle(this.humans).sort((a, b) => (a.races || 0) - (b.races || 0)).slice(0, 4), need = 4 - people.length, bots = shuffle(this.players.filter(p => p.bot)).slice(0, need);
+      if (!people.length) this.rounds[this.idx] = { type: 'reflex' };
+      else {
+        if (bots.length < need) { const more = makeBots(this, need - bots.length, 1, SPEED, () => ({ ...fresh(), temp: true })); this.players.push(...more); bots.push(...more); }
+        if (this.humans.length > 4) people.forEach(p => { p.races = (p.races || 0) + 1; });
+        const four = people.length === 2 ? [people[0], bots[0], people[1], bots[1]] : shuffle([...people, ...bots]); // à deux, on joue ensemble contre les robots
+        this.grid = { ids: four.map(p => p.id), bets: new Map() }; this.setPhase('intro', 7000, () => this.openBets()); return this.push();
+      }
+    }
     if (onTv(this.round.type)) {
       // Quatre pilotes ou dix combattants au plus : ceux qui ont le moins joué. Seul, on affronte tous les robots.
       const max = this.round.type === 'kart' ? 4 : ARENA_MAX, people = shuffle(this.humans).sort((a, b) => (a.races || 0) - (b.races || 0)).slice(0, max), four = this.solo ? [...people, ...this.active().filter(p => p.bot)].slice(0, ARENA_MAX) : people;
@@ -333,7 +348,7 @@ class Room {
     this.push();
   }
 
-  stopDuel() { this.duel?.eng?.stop(); this.duel = null; clearInterval(this.race?.watch); this.race = null; this.grid = null; this.st = null; }
+  stopDuel() { this.duel?.eng?.stop(); this.duel = null; clearInterval(this.race?.watch); this.race = null; this.jass?.stop(); this.jass = null; this.grid = null; this.st = null; }
   get stakes() { return this.duel || this.grid; }
   bettors() { return this.players.filter(p => p.ws && !this.stakes.ids.includes(p.id)); }
   openBets() {
@@ -342,7 +357,7 @@ class Room {
     this.push();
   }
   bet(p, v) {
-    if (this.phase !== 'bet' || this.paused || !this.stakes || this.stakes.ids.includes(p.id) || !Number.isInteger(v) || v < 0 || v >= this.stakes.ids.length) return;
+    if (this.phase !== 'bet' || this.paused || !this.stakes || this.stakes.ids.includes(p.id) || !Number.isInteger(v) || v < 0 || v >= (this.round.type === 'jass' ? 2 : this.stakes.ids.length)) return;
     this.stakes.bets.set(p.id, v);
     if (this.bettors().every(o => this.stakes.bets.has(o.id))) return this.play();
     this.pushTv();
@@ -363,6 +378,11 @@ class Room {
       return this.push();
     }
     const type = this.round.type;
+    if (type === 'jass') { // calculé ici : la TV ne connaît la main de personne
+      const who = id => this.players.find(p => p.id === id), seats = this.grid.ids.map(id => ({ id, bot: !who(id) || !!who(id).bot, level: who(id)?.level ?? 1 }));
+      const j = this.jass = new Jass(seats, { speed: SPEED, goal: this.round.goal, weis: this.round.weis, on: { here: id => !!who(id)?.ws, change: () => { if (this.jass === j) this.push(); }, end: () => { if (this.jass === j) this.reveal(); } } });
+      this.setPhase('play'); return j.deal();
+    }
     if (STAGED[type]) return this.playStaged();
     if (onTv(type)) {
       const racers = this.grid.ids.map(id => this.players.find(p => p.id === id)).filter(Boolean).map(p => ({ id: p.id, name: p.name, look: p.look, bot: !!p.bot, level: p.level | 0 }));
@@ -410,6 +430,7 @@ class Room {
 
   isDone(p) {
     if (this.phase !== 'play' || this.round.type === 'tap') return false;
+    if (this.jass) return false;
     if (this.race) return !!this.race.dash.get(p.id)?.done;
     if (this.st) return this.stageDone(p);
     const a = this.answers.get(p.id);
@@ -419,6 +440,7 @@ class Room {
   answer(p, v) {
     if (this.phase !== 'play' || this.paused) return;
     if (this.round.type === 'duel') { const side = this.duel.ids.indexOf(p.id); if (side >= 0) this.duel.eng.input(side, v); return; }
+    if (this.jass) return this.jass.input(this.grid.ids.indexOf(p.id), v);
     if (this.race) { // la TV calcule la course, on lui passe la manette
       if (this.grid.ids.includes(p.id) && v && typeof v === 'object') send(this.tv, { t: 'pad', id: p.id, d: [-1, 0, 1].includes(v.d) ? v.d : undefined, item: v.item === true || undefined, x: axis(v.x), y: axis(v.y), b: typeof v.b === 'boolean' ? v.b : undefined });
       return;
@@ -496,8 +518,9 @@ class Room {
         result[ok ? 'right' : 'wrong']++;
         rows.push({ id, bet: true, ok, pts: ok ? Math.round((300 + 500 * (1 - good / bets.size)) * (this.quick ? 0.3 : 1)) : 0 }); // un seul duel : les duellistes restent devant
       }
-    } else if (onTv(r.type)) {
-      const { ids, bets } = this.grid, order = this.race.results.filter(o => this.players.some(p => p.id === o.id));
+    } else if (onTv(r.type) || r.type === 'jass') {
+      if (this.jass) result.jass = { total: this.jass.total, winner: this.jass.winner, match: this.jass.matches, deals: this.jass.n, ids: this.grid.ids };
+      const { ids, bets } = this.grid, order = (this.jass ? this.jass.results() : this.race.results).filter(o => this.players.some(p => p.id === o.id));
       const last = Math.max(0, ...order.map(o => o.place)); // une équipe entière peut être dernière
       byRank(order, e => e.place, e => e.label);
       rows.forEach(o => { o.due = !this.sober && order.length > 1 && last && order.find(q => q.id === o.id)?.place === last ? 2 : 0; o.style = order.find(q => q.id === o.id)?.bonus || 0; o.pts += o.style; });
@@ -564,6 +587,7 @@ class Room {
   }
 
   scores() {
+    this.players = this.players.filter(p => !p.temp); // les robots venus dépanner s'en vont
     if (this.idx >= this.rounds.length - 1) return this.finish();
     this.setPhase('scores', this.auto && 6000, () => this.nextRound());
     this.push();
@@ -573,6 +597,7 @@ class Room {
     // « seen » évite de sauter une étape si la TV et le chef appuient en même temps.
     if (this.paused || seen !== this.seen) return;
     if (this.phase === 'reveal') this.drinks();
+    else if (this.phase === 'play' && this.jass) this.jass.skip();
     else if (this.phase === 'drinks') this.skipStep();
     else if (this.phase === 'scores') this.nextRound();
     else if (this.phase === 'end') this.nextFinale();
@@ -631,7 +656,7 @@ class Room {
     const side = this.duel?.ids.indexOf(id) ?? -1;
     if (side >= 0 && this.phase === 'play') this.duel.eng.forfeit(side);
     if (this.grid?.ids.includes(id)) send(this.tv, { t: 'pad', id, off: true });
-    this.players = this.players.filter(o => o !== p);
+    this.players = this.players.filter(o => o !== p); this.jass?.nudge();
     this.answers.delete(id);
     if (this.st && this.phase === 'play' && !this.paused && this.st.hero?.id === id) { this.st.kind = 'pass'; this.reveal(); } else this.stageOver();
     if (p.ws) { send(p.ws, { t: 'kicked' }); p.ws.ctx = null; p.ws.close(); }
@@ -651,13 +676,13 @@ function restoreRoom(d, key) {
     ws: null,
   }));
   room.counted = !!d.counted;
-  if (d.quick && [...MINIS, ...DUEL_IDS, 'dessin', 'punch', 'mime'].includes(d.quick.game)) room.quick = { game: d.quick.game, bots: num(d.quick.bots), level: num(d.quick.level) };
+  if (d.quick && [...MINIS, ...DUEL_IDS, 'dessin', 'punch', 'mime'].includes(d.quick.game)) room.quick = { game: d.quick.game, bots: num(d.quick.bots), level: num(d.quick.level), goal: num(d.quick.goal), weis: d.quick.weis !== false };
   if (d.rule && str(d.rule.text, 200)) room.rule = { text: str(d.rule.text, 200), until: num(d.rule.until) };
   if (Array.isArray(d.hall)) for (const h of d.hall.slice(0, 60)) if (h && str(h.name, 14)) room.hall.set(str(h.name, 14), { look: cleanLook(h.look), games: num(h.games), wins: num(h.wins), points: num(h.points), sips: num(h.sips) });
   room.rounds = d.rounds.slice(0, 40).map(cleanRound).filter(Boolean);
   room.settings = cleanSettings(d.settings);
   // Les jeux ajoutés depuis la dernière visite sont cochés d'office
-  for (const [k, all] of [['minis', MINIS], ['duels', DUEL_IDS], ['cats', CAT_IDS]]) room.settings[k] = all.filter(id => room.settings[k].includes(id) || (k !== 'cats' && (Array.isArray(d.known) ? !d.known.includes(id) : true)));
+  for (const [k, all] of [['minis', MINIS], ['duels', DUEL_IDS], ['cats', CAT_IDS]]) room.settings[k] = all.filter(id => room.settings[k].includes(id) || (k !== 'cats' && id !== 'jass' && (Array.isArray(d.known) ? !d.known.includes(id) : true)));
   if (!d.known?.includes?.('v14')) room.settings.cats = []; // avant, toutes les questions étaient cochées d'office
   if (Array.isArray(d.bots) && d.bots.length) room.players.push(...makeBots(room, Math.min(MAX_BOTS, d.bots.length), 1, SPEED, fresh).map((p, i) => { const o = d.bots[i] || {}; return Object.assign(p, { name: str(o.name, 14) || p.name, look: cleanLook(o.look), score: num(o.score), sips: num(o.sips), level: [0, 1, 2].includes(o.level) ? o.level : 1 }); }));
   room.chefId = str(d.chefId, 8) || null;
@@ -776,7 +801,7 @@ wss.on('connection', ws => {
     if (player.ws !== ws) return;
     player.ws = null;
     if (room.grid?.ids.includes(player.id)) send(room.tv, { t: 'pad', id: player.id, off: true });
-    if (room.stageOver()) return;
+    if (room.stageOver()) return; room.jass?.nudge();
     room.pushTv();
     if (room.chef) room.pushPlayer(room.chef);
   });

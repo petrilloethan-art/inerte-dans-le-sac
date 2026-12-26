@@ -97,6 +97,7 @@ function render() {
   if (panel === 'setup' && s.chef) return drawSetup();
   if (panel === 'quick' && s.chef) return drawQuick();
   panel = null;
+  if (s.phase === 'play' && s.jass && !s.paused) { if (key !== 'jass') { key = 'jass'; clearInterval(clock); drawKart = null; stopMini?.(); stopMini = null; document.body.dataset.signal = ''; app.innerHTML = ''; } return JassUI.phone(app, s, { answer, buzz, next: () => net.send({ t: 'next', seen: s.seen }) }); }
   const k = [s.phase, s.idx, s.go, s.fake, JSON.stringify([s.bar?.n, s.finale?.step, s.drink, s.rule, s.st?.stage === 'paint' ? [s.st.stage, s.st.hero.id, s.st.word] : s.st, s.phase === 'bet' ? s.bet : 0, !!s.options]), s.duel ? [s.duel.bet, s.duel.d?.stage, s.duel.d?.n, s.duel.side >= 0 && s.duel.d?.picks[s.duel.side]].join() : '', me.done, s.chef, s.paused, s.phase === 'lobby' || s.phase === 'scores' || s.phase === 'end' ? `${me.rank}/${me.of}/${me.score}/${JSON.stringify(me.look)}` : ''].join('|');
   if (k === key) return;
   key = k;
@@ -123,6 +124,7 @@ function render() {
     } else {
     const [name, rule] = RULES[s.round.type];
     if (s.round.type === 'kart' && s.racing) { buzz([100, 60, 100]); center('Tu cours !', 'Regarde la TV. Ton téléphone est la manette : tiens la gauche ou la droite pour tourner, touche l’objet pour le lancer.', `<div class="hero">${body(me.look)}</div>`); }
+    else if (s.round.type === 'jass') { const i = s.grid.findIndex(p => p.id === me.id); if (i >= 0) { buzz([100, 60, 100]); const o = s.grid[(i + 2) % 4]; center(`Tu joues avec ${esc(o.name)}`, `${s.round.goal ? `Premiers à ${s.round.goal} points.` : 'Une seule donne.'} Contre ${JassUI.pair(s.grid, 1 - (i & 1))}.`, `<div class="hero">${body(o.look)}</div>`); } else center(name, `Cette fois, tu paries. À table : ${s.grid.map(g => esc(g.name)).join(', ')}.`); }
     else if (s.grid && s.racing) { buzz([100, 60, 100]); center(name, `${rule} Tout se passe sur la TV : pouce gauche pour bouger, pouce droit sur le bouton.`, `<div class="hero">${body(me.look)}</div>`); }
     else if (s.grid) center(name, `Cette fois, tu paries. En piste : ${s.grid.map(g => esc(g.name)).join(', ')}.`);
     else if (s.round.type === 'kart') center('Course de karts', `Cette fois, tu paries. En piste : ${s.grid.map(g => esc(g.name)).join(', ')}.`);
@@ -151,6 +153,7 @@ function render() {
     else if (t === 'kart') p = `Tu finis n° ${o.rank} (${esc(o.label)}).`;
     else if (t === 'bomb') p = o.rank === 1 ? 'Tu as survécu à toutes les bombes.' : `Tu as ${esc(o.label)}.`;
     else if (s.grid && o.bet) { p = o.ok ? 'Bien vu, pari gagné !' : 'Ton favori n’a pas gagné.'; if (!o.ok) h = 'Pari perdu'; }
+    else if (s.round.type === 'jass' && s.grid) { const i = s.grid.findIndex(g => g.id === me.id); if (o.rank > 1) h = 'Perdu…'; p = `Avec ${esc(s.grid[(i + 2) % 4].name)} : ${esc(o.label)}.`; }
     else if (s.grid) p = `Tu finis n° ${o.rank} : ${esc(o.label)}.`;
     else if (UNITS[t]) p = `${scoreText(t, o.label)}. Tu es n° ${o.rank}.`;
     else if (t === 'tap') p = `${o.label} coups. Tu es n° ${o.rank}.`;
@@ -201,7 +204,8 @@ function drawSetup() {
 
 function renderBet(s, top, center) {
   if (s.grid) {
-    if (s.racing) return center('Prépare-toi !', 'Les autres parient sur la course.');
+    if (s.racing) return center('Prépare-toi !', s.round.type === 'jass' ? 'Les autres parient sur la partie.' : 'Les autres parient sur la course.');
+    if (s.round.type === 'jass') { app.innerHTML = `${top}<p class="q">Qui va gagner ?</p><div class="bets">${[0, 1].map(k => `<button class="c${k ? 3 : 1}" data-v="${k}" aria-pressed="${s.bet === k}"><span class="duo">${body(s.grid[k].look)}${body(s.grid[k + 2].look)}</span><b>${JassUI.pair(s.grid, k)}</b></button>`).join('')}</div><p class="hint">${s.bet === null ? 'Touche ton équipe.' : 'Pari enregistré. Tu peux encore changer.'}</p>`; $('.bets').onclick = e => { const b = e.target.closest('button'); if (b) { net.send({ t: 'bet', v: +b.dataset.v }); buzz(30); } }; return; }
     app.innerHTML = `${top}<p class="q">Qui va gagner ?</p><div class="voters">${s.grid.map((f, i) => `<button data-v="${i}" aria-pressed="${s.bet === i}">${face(f.look)}<span>${esc(f.name)}</span></button>`).join('')}</div><p class="hint">${s.bet === null ? 'Touche ton favori.' : 'Pari enregistré. Tu peux encore changer.'}</p>`;
     $('.voters').onclick = e => { const b = e.target.closest('button'); if (b) { net.send({ t: 'bet', v: +b.dataset.v }); buzz(30); } };
     return;

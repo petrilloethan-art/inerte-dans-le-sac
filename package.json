@@ -1,12 +1,12 @@
 {
   "name": "inerte-dans-le-sac",
-  "version": "14.0.0",
+  "version": "15.0.0",
   "private": true,
   "description": "#inertedanslesac : un grand écran, les téléphones comme manettes",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/minis.js && node test/musique.js && node test/circuits.js && node test/kart.js && node test/arene.js && node test/robots.js && node test/simulation.js"
+    "test": "node test/minis.js && node test/musique.js && node test/circuits.js && node test/kart.js && node test/arene.js && node test/jass.js && node test/jass-partie.js && node test/robots.js && node test/soiree.js && node test/simulation.js"
   },
   "engines": {
     "node": ">=20"

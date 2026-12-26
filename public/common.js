@@ -46,6 +46,7 @@ const RULES = {
   hill: ['Roi de la colline', 'Reste seul dans la zone dorée. Elle se déplace et rétrécit. Le bouton charge.', 'Charger'],
   zombie: ['Zombies', 'Tiens le bouton pour tirer. Douze balles, puis ça recharge. Trois cœurs.', 'Tirer'],
   derby: ['Destruction derby', 'Fonce dans les flancs des autres : chaque dégât compte. Épave ? Tu reviens. Le bouton : nitro.', 'Nitro'],
+  jass: ['Jass', 'Le chibre à quatre, deux contre deux. Tes cartes sont sur ton téléphone. Le sept de carreau choisit l’atout.'],
   fall: ['Course folle', 'Suis les flèches sur les trois couloirs, jusqu’au damier. Le bouton saute. Une chute te ramène juste avant le trou.', 'Sauter'],
   ice: ['Sol fragile', 'Chaque case tombe après ton passage. Trois étages, puis le vide. Le bouton saute.', 'Sauter'],
   lava: ['Le sol est en lave', 'Quand ta plateforme tremble, saute sur une autre. Trois vies.', 'Sauter'],
@@ -155,15 +156,16 @@ function playEmote(el, id, side = 1, [x, y] = [0, 0]) {
 
 // ---------- Un seul jeu ----------
 function mountQuick(el, o) {
-  const q = { bots: 3, level: 1, ...(store.get('quick') || {}) }, alone = o.humans < 2, scroll = el.querySelector('.setup-body')?.scrollTop || 0;
+  const q = { bots: 3, level: 1, goal: 500, weis: true, ...(store.get('quick') || {}) }, alone = o.humans < 2, scroll = el.querySelector('.setup-body')?.scrollTop || 0;
   const grid = list => `<div class="cards">${list.map(g => `<button type="button" class="card go" data-g="${g.id}"><i>${g.icon}</i><b>${esc(g.name)}</b><small>${esc(g.desc)}</small></button>`).join('')}</div>`;
   const robots = `<section><h3>Combien de robots ?</h3><div class="step-in"><button type="button" data-n="-1" aria-label="Moins" ${q.bots <= 1 ? 'disabled' : ''}>−</button><output>${q.bots}</output><button type="button" data-n="1" aria-label="Plus" ${q.bots >= 9 ? 'disabled' : ''}>+</button></div></section>
     <section><h3>Leur niveau</h3><div class="seg">${['Facile', 'Moyen', 'Fort'].map((n, i) => `<button type="button" data-l="${i}" aria-pressed="${q.level === i}"><b>${n}</b></button>`).join('')}</div></section>`;
   el.innerHTML = `<div class="setup-head"><h2>Un seul jeu</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">${o.humans ? alone ? `<div class="solo">${robots}</div>` : `<p class="hint">Vous êtes ${o.humans} : vous jouez entre vous, sans robots.</p>` : '<p class="hint">Rejoins d’abord la partie avec ton téléphone.</p>'}
       ${o.humans > 1 ? `<section><h3>À vous de créer</h3>${grid(o.catalog.cats.filter(c => c.make).map(c => ({ ...c, desc: { dessin: 'Dessine sur ton téléphone', punch: 'À partir de 3 joueurs', mime: 'Fais deviner sans parler' }[c.id] })))}</section>` : ''}
+      <section class="cartes"><h3>Jeu de cartes</h3><div class="seg">${[[0, 'Une donne', '3 minutes'], [500, '500 points', '15 minutes'], [1000, '1000 points', '30 minutes']].map(([v, n, d]) => `<button type="button" data-goal="${v}" aria-pressed="${q.goal === v}"><b>${n}</b><small>${d}</small></button>`).join('')}</div><div class="seg">${[[1, 'Avec annonces'], [0, 'Sans annonces']].map(([v, n]) => `<button type="button" data-weis="${v}" aria-pressed="${+q.weis === v}"><b>${n}</b></button>`).join('')}</div>${grid(o.catalog.minis.filter(m => m.cards))}${o.humans > 0 && o.humans < 4 ? `<p class="hint">${o.humans === 3 ? 'Un robot prend la chaise vide.' : 'Des robots prennent les chaises vides.'}</p>` : ''}</section>
       <section><h3>Tous ensemble sur la TV</h3>${grid(o.catalog.minis.filter(m => m.arena))}</section>
-      <section><h3>Autres jeux</h3>${grid(o.catalog.minis.filter(m => !m.arena))}</section>
+      <section><h3>Autres jeux</h3>${grid(o.catalog.minis.filter(m => !m.arena && !m.cards))}</section>
       <section><h3>Duels</h3>${alone ? '<p class="hint">Tu affrontes un robot. Les autres parient.</p>' : ''}${grid(o.catalog.duels)}</section></div>`;
   el.querySelector('.setup-body').scrollTop = scroll;
   if (!o.humans) el.querySelectorAll('.go').forEach(b => { b.disabled = true; });
@@ -171,8 +173,8 @@ function mountQuick(el, o) {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.act) return o.onClose();
-    if (d.g) return o.onPlay({ t: 'quick', game: d.g, bots: q.bots, level: q.level });
-    if (d.n) q.bots = Math.min(9, Math.max(1, q.bots + +d.n)); else if (d.l) q.level = +d.l; else return;
+    if (d.g) return o.onPlay({ t: 'quick', game: d.g, bots: q.bots, level: q.level, goal: q.goal, weis: q.weis });
+    if (d.n) q.bots = Math.min(9, Math.max(1, q.bots + +d.n)); else if (d.l) q.level = +d.l; else if (d.goal) q.goal = +d.goal; else if (d.weis) q.weis = d.weis === '1'; else return;
     store.set('quick', q); mountQuick(el, o);
   };
 }
@@ -188,7 +190,7 @@ function mountSetup(el, o) {
     <div class="setup-body">
       <section><h3>Au programme</h3>${seg('mix', [['mix', 'Mélange', 'Jeux et questions'], ['minis', 'Jeux', 'Mini-jeux et duels'], ['questions', 'Questions', 'Uniquement']])}</section>
       ${o.humans === 1 ? `<section class="two"><div><h3>Robots</h3><div class="step-in"><button type="button" data-bots="-1" aria-label="Moins de robots" ${s.bots <= 0 ? 'disabled' : ''}>−</button><output>${s.bots}</output><button type="button" data-bots="1" aria-label="Plus de robots" ${s.bots >= 9 ? 'disabled' : ''}>+</button></div></div><div><h3>Leur niveau</h3>${seg('level', [[0, 'Facile'], [1, 'Moyen'], [2, 'Fort']])}</div></section>` : ''}
-      ${s.mix === 'questions' ? '' : `<section>${head('Tous ensemble sur la TV', 'minis', o.catalog.minis.filter(m => m.arena))}${grid('minis', o.catalog.minis.filter(m => m.arena))}</section><section>${head('Mini-jeux', 'minis', o.catalog.minis.filter(m => !m.arena))}${grid('minis', o.catalog.minis.filter(m => !m.arena))}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
+      ${s.mix === 'questions' ? '' : `<section>${head('Jeu de cartes', 'minis', o.catalog.minis.filter(m => m.cards))}${grid('minis', o.catalog.minis.filter(m => m.cards))}</section><section>${head('Tous ensemble sur la TV', 'minis', o.catalog.minis.filter(m => m.arena))}${grid('minis', o.catalog.minis.filter(m => m.arena))}</section><section>${head('Mini-jeux', 'minis', o.catalog.minis.filter(m => !m.arena && !m.cards))}${grid('minis', o.catalog.minis.filter(m => !m.arena && !m.cards))}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
       ${s.mix === 'minis' ? '' : `${s.mix === 'mix' && !s.cats.length && !s.spicy && !o.custom ? '<p class="hint">Aucune question choisie : il n’y aura que des jeux.</p>' : ''}<section>${head('À vous de créer', 'cats', o.catalog.cats.filter(c => c.make))}${grid('cats', o.catalog.cats.filter(c => c.make))}</section><section>${head('Questions', 'cats', o.catalog.cats.filter(c => !c.make))}${grid('cats', o.catalog.cats.filter(c => !c.make))}${o.onEdit ? `<button type="button" class="ghost" data-act="edit">✏️ Mes questions (${o.custom})</button>` : ''}</section>
       <section><h3>Questions pimentées</h3>${seg('spicy', SPICY.map(([n, d], i) => [i, (i === 4 ? '🍑 ' : i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
       <section><h3>Mode à boire</h3>${seg('drink', [[true, '🍺 Avec', 'La minorité boit, la roue fait le reste'], [false, 'Sans', 'Juste des points']])}</section>
