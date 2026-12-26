@@ -19,6 +19,7 @@ const content = require('./lib/content');
 
 // Mini-jeux proposés dans le menu du meneur.
 const { ARENAS, ARENA_MAX } = require('./lib/arenes');
+const MAPS = { kart: require('./public/circuit.js').circuit.MAPS, ...require('./public/arena.js').Arena.MAPS }; // deux maps par jeu sur la TV
 const ARENA_IDS = ARENAS.map(a => a.id), onTv = t => t === 'kart' || ARENA_IDS.includes(t); // épreuves calculées par l'écran TV
 const MINI_LIST = [
   { id: 'jass', name: 'Jass', icon: '♠️', desc: 'Le chibre à quatre, deux contre deux', cards: true },
@@ -53,7 +54,7 @@ const { Jass } = require('./lib/jass');
 const DUEL_IDS = DUELS.map(d => d.id);
 const MINIS = MINI_LIST.map(m => m.id);
 const SCORED = Object.fromEntries(MINI_LIST.filter(m => m.time).map(m => [m.id, m.time * 1000])); // le téléphone envoie un score
-const CATALOG = { cats: content.catalog, minis: MINI_LIST, duels: DUELS, wheels: WHEELS, spicy: content.spicyCounts };
+const CATALOG = { cats: content.catalog, minis: MINI_LIST.map(m => (MAPS[m.id] ? { ...m, maps: MAPS[m.id] } : m)), duels: DUELS, wheels: WHEELS, spicy: content.spicyCounts };
 
 const CAT_IDS = content.catalog.map(c => c.id);
 const DEFAULTS = { cats: [], minis: MINIS.filter(m => m !== 'jass'), // le jass prend plusieurs minutes : à cocher soi-même
@@ -69,6 +70,7 @@ function cleanSettings(s, old = DEFAULTS) {
     mix: ['questions', 'mix', 'minis'].includes(s.mix) ? s.mix : old.mix,
     count: Number.isInteger(s.count) ? Math.min(40, Math.max(3, s.count)) : old.count,
     spicy: [0, 1, 2, 3, 4].includes(s.spicy) ? s.spicy : old.spicy,
+    progressive: typeof s.progressive === 'boolean' ? s.progressive : !!old.progressive,
     auto: typeof s.auto === 'boolean' ? s.auto : old.auto,
     drink: typeof s.drink === 'boolean' ? s.drink : old.drink,
     bots: Number.isInteger(s.bots) ? Math.min(MAX_BOTS, Math.max(0, s.bots)) : old.bots, level: [0, 1, 2].includes(s.level) ? s.level : old.level,
@@ -84,7 +86,7 @@ function str(v, max) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').tri
 function cleanRound(r) {
   if (!r || typeof r !== 'object') return null;
   if (r.type === 'reflex' || r.type === 'tap' || r.type === 'bomb') return { type: r.type };
-  if (onTv(r.type)) return { type: r.type };
+  if (onTv(r.type)) return { type: r.type, map: r.map === 1 ? 1 : 0 };
   if (r.type === 'jass') return { type: 'jass', goal: [500, 1000, 1500].includes(r.goal) ? r.goal : 0, weis: r.weis !== false };
   if (r.type === 'duel') return DUEL_IDS.includes(r.game) ? { type: 'duel', game: r.game } : null;
   if (Object.hasOwn(SCORED, r.type)) return { type: r.type, seed: Number.isInteger(r.seed) ? Math.abs(r.seed) % 1e9 : 1 };
@@ -138,7 +140,7 @@ const fresh = () => ({ score: 0, gain: 0, sips: 0, immune: false, sec: false });
 class Room {
   constructor(code, key) {
     Object.assign(this, {
-      code, key, tv: null, players: [], phase: 'lobby', rounds: [], idx: -1, used: new Set(), settings: cleanSettings(DEFAULTS), custom: [], chefId: null, duel: null, race: null, grid: null, jass: null, st: null, rule: null, quick: null, tab: null, bar: null, barN: 0, steps: [], finale: null, hall: new Map(), counted: false,
+      code, key, tv: null, players: [], phase: 'lobby', rounds: [], idx: -1, used: new Set(), settings: cleanSettings(DEFAULTS), custom: [], chefId: null, duel: null, race: null, grid: null, jass: null, st: null, rule: null, quick: null, tab: null, bar: null, barN: 0, steps: [], finale: null, maps: new Map(), hall: new Map(), counted: false,
       paused: false, go: false, answers: new Map(), result: null, timer: null, liveTimer: null,
       startedAt: 0, endsAt: 0, touched: Date.now(),
     });
@@ -175,7 +177,7 @@ class Room {
       remaining: this.endsAt && this.st?.stage !== 'hot' ? Math.max(0, this.endsAt - Date.now()) : 0,
       elapsed: Date.now() - this.startedAt,
       // La bonne réponse n'est jamais envoyée ici : elle arrive avec le résultat.
-      round: inRound ? { type: r.type, game: r.game, q: ['dare', 'seven', 'curse', 'draw', 'mime'].includes(r.type) ? undefined : r.q, choices: this.phase === 'intro' && !r.duo ? undefined : r.choices, pair: r.pair, unit: r.unit, target: r.target, goal: r.goal, seed: this.phase === 'play' ? r.seed : undefined } : null,
+      round: inRound ? { type: r.type, map: r.map, game: r.game, q: ['dare', 'seven', 'curse', 'draw', 'mime'].includes(r.type) ? undefined : r.q, choices: this.phase === 'intro' && !r.duo ? undefined : r.choices, pair: r.pair, unit: r.unit, target: r.target, goal: r.goal, seed: this.phase === 'play' ? r.seed : undefined } : null,
     };
   }
   duelView(p) {
@@ -238,7 +240,16 @@ class Room {
     if (withBots) this.players.push(...makeBots(this, bots, level, SPEED, fresh));
     const nbMinis = wantM ? (wantQ ? Math.round(count * 0.45) : count) : 0;
     const mine = wantQ ? shuffle(this.custom).slice(0, count - nbMinis).map(shuffleChoices) : [];
-    const questions = wantQ ? shuffle([...mine, ...content.draw(count - nbMinis - mine.length, cats, spicy, this.used)]) : [];
+    const remaining = count - nbMinis - mine.length;
+    let questions = [];
+    if (wantQ && this.settings.progressive && spicy) {
+      for (let i = 0; i < 3; i++) {
+        const size = Math.floor(remaining * (i + 1) / 3) - Math.floor(remaining * i / 3);
+        questions.push(...content.draw(size, cats, [1, Math.min(2, spicy), spicy][i], this.used, true));
+      }
+      for (const q of mine) questions.splice(crypto.randomInt(questions.length + 1), 0, q);
+      questions.reverse(); // Les questions sont ensuite dépilées.
+    } else if (wantQ) questions = shuffle([...mine, ...content.draw(remaining, cats, spicy, this.used)]);
     send(this.tv, { t: 'used', ids: [...this.used].slice(-3000) });
 
     // Chaque mini-jeu choisi passe une fois avant qu'un autre ne revienne.
@@ -251,7 +262,7 @@ class Room {
         return { type: 'duel', game: duelDeck.pop() };
       }
       if (!deck.length) deck = shuffle(minis);
-      return cleanRound({ type: deck.pop(), target: 7 + crypto.randomInt(6), seed: crypto.randomInt(1e9) });
+      const type = deck.pop(); return cleanRound({ type, map: this.anyMap(type), target: 7 + crypto.randomInt(6), seed: crypto.randomInt(1e9) });
     });
     this.rounds = [];
     const total = questions.length + games.length, ratio = games.length / total;
@@ -264,19 +275,25 @@ class Room {
     this.begin();
   }
 
-  // Un seul jeu. Si le joueur est seul, des robots complètent la partie.
+  // Map au hasard ; si le même jeu revient dans la soirée, on prend l'autre.
+  anyMap(type) { const last = this.maps.get(type), m = last === undefined ? crypto.randomInt(2) : 1 - last; this.maps.set(type, m); return m; }
+  // Jeu libre. Si le joueur est seul, des robots complètent la partie.
   startQuick(by, m) {
     if (!['lobby', 'end'].includes(this.phase) || this.paused) return;
     const duel = DUEL_IDS.includes(m.game);
-    const art = ['dessin', 'punch', 'mime'].includes(m.game); if (!duel && !art && !MINIS.includes(m.game)) return;
-    if (art && this.humans.length < (m.game === 'punch' ? 3 : 2)) return send(by, { t: 'error', msg: `Il faut être au moins ${m.game === 'punch' ? 3 : 2} pour ce jeu.` });
+    const category = typeof m.game === 'string' && m.game.startsWith('cat/') && m.game.slice(4);
+    const heat = typeof m.game === 'string' && /^hot[1-4]$/.test(m.game) ? Number(m.game[3]) : 0;
+    const art = CAT_IDS.includes(category) || heat || ['dessin', 'punch', 'mime'].includes(m.game);
+    const minimum = ['punch','cat/imposteur','cat/auteur','cat/duo'].includes(m.game) ? 3 : 2;
+    if (category === 'regle' && !this.settings.drink) return send(by, { t:'error', msg:'Active le mode à boire pour les règles maudites.' }); if (!duel && !art && !MINIS.includes(m.game)) return;
+    if (art && this.humans.length < minimum) return send(by, { t: 'error', msg: `Il faut être au moins ${minimum} pour ce jeu.` });
     if (!this.humans.length) return send(by, { t: 'error', msg: 'Rejoins d’abord la partie avec un téléphone.' });
     if (this.phase === 'end') this.clear();
     const bots = Math.min(MAX_BOTS, Math.max(1, Math.round(Number(m.bots)) || 1)), level = [0, 1, 2].includes(m.level) ? m.level : 1;
-    const goal = [500, 1000, 1500].includes(m.goal) ? m.goal : 0, weis = m.weis !== false; this.quick = { game: m.game, bots, level, ...(m.game === 'jass' && { goal, weis }) };
+    const goal = [500, 1000, 1500].includes(m.goal) ? m.goal : 0, weis = m.weis !== false, pick = [0, 1].includes(m.map) ? m.map : -1; this.quick = { game: m.game, bots, level, ...(m.game === 'jass' && { goal, weis }), ...(onTv(m.game) && { map: pick }) };
     if (m.game === 'jass') this.players.push(...makeBots(this, Math.max(0, 4 - this.humans.length), this.humans.length > 1 ? 2 : level, SPEED, fresh)); // des robots prennent les chaises vides
     else if (this.humans.length === 1) this.players.push(...makeBots(this, bots, level, SPEED, fresh));
-    this.rounds = art ? content.draw(Math.min(5, Math.max(3, this.humans.length)), [m.game], 0, this.used) : [duel ? { type: 'duel', game: m.game } : cleanRound({ type: m.game, goal, weis, target: 7 + crypto.randomInt(6), seed: crypto.randomInt(1e9) })];
+    this.rounds = art ? content.draw(Math.min(5, Math.max(3, this.humans.length)), heat ? [] : [category || m.game], heat, this.used, true) : [duel ? { type: 'duel', game: m.game } : cleanRound({ type: m.game, map: pick < 0 && onTv(m.game) ? this.anyMap(m.game) : pick, goal, weis, target: 7 + crypto.randomInt(6), seed: crypto.randomInt(1e9) })];
     this.begin();
   }
   begin() {
@@ -676,7 +693,7 @@ function restoreRoom(d, key) {
     ws: null,
   }));
   room.counted = !!d.counted;
-  if (d.quick && [...MINIS, ...DUEL_IDS, 'dessin', 'punch', 'mime'].includes(d.quick.game)) room.quick = { game: d.quick.game, bots: num(d.quick.bots), level: num(d.quick.level), goal: num(d.quick.goal), weis: d.quick.weis !== false };
+  if (d.quick && [...MINIS, ...DUEL_IDS, 'dessin', 'punch', 'mime', ...CAT_IDS.map(id => 'cat/' + id), 'hot1','hot2','hot3','hot4'].includes(d.quick.game)) room.quick = { game: d.quick.game, bots: num(d.quick.bots), level: num(d.quick.level), goal: num(d.quick.goal), weis: d.quick.weis !== false, ...(onTv(d.quick.game) && { map: [0, 1].includes(d.quick.map) ? d.quick.map : -1 }) };
   if (d.rule && str(d.rule.text, 200)) room.rule = { text: str(d.rule.text, 200), until: num(d.rule.until) };
   if (Array.isArray(d.hall)) for (const h of d.hall.slice(0, 60)) if (h && str(h.name, 14)) room.hall.set(str(h.name, 14), { look: cleanLook(h.look), games: num(h.games), wins: num(h.wins), points: num(h.points), sips: num(h.sips) });
   room.rounds = d.rounds.slice(0, 40).map(cleanRound).filter(Boolean);
@@ -694,7 +711,7 @@ function restoreRoom(d, key) {
 }
 
 // ---------- HTTP ----------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 const FILES = new Map(fs.readdirSync(path.join(__dirname, 'public')).map(f => [`/${f}`, path.join(__dirname, 'public', f)]));
 // L'adresse du site ouvre le salon sur grand écran ; le QR code mène à la page des téléphones
 for (const p of ['/', '/tv']) FILES.set(p, FILES.get('/tv.html'));
@@ -853,6 +870,10 @@ server.on('error', e => {
   console.error(e.message); process.exit(1);
 });
 server.on('listening', () => {
+  if (!process.env.RENDER) for (const [name, cards] of Object.entries(os.networkInterfaces())) {
+    for (const card of cards || []) if (card.family === 'IPv4' && !card.internal)
+      console.log(`  ${name} → http://${card.address}:${port}/jouer`);
+  }
   console.log(`Jeu prêt : http://localhost:${port}/tv`);
   if (process.argv.includes('--open')) require('child_process').exec(`start "" http://localhost:${port}/tv`);
 });

@@ -19,10 +19,10 @@ function poly(g, pts, fill, line = 3) {
   g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
   g.fillStyle = fill; g.fill(); if (line) { g.lineWidth = line; g.lineJoin = 'round'; g.strokeStyle = INK; g.stroke(); }
 }
-function text(g, s, x, y, size, fill = '#fff6df', align = 'center', outline = true) {
+function text(g, s, x, y, size, fill = '#fff6df', align = 'center', outline = true, width = 340) {
   g.font = `600 ${size}px "Barlow Condensed", sans-serif`; g.textAlign = align; g.textBaseline = 'middle';
-  if (outline) { g.lineWidth = size / 5; g.lineJoin = 'round'; g.strokeStyle = INK; g.strokeText(s, x, y); }
-  g.fillStyle = fill; g.fillText(s, x, y);
+  if (outline) { g.lineWidth = size / 5; g.lineJoin = 'round'; g.strokeStyle = INK; g.strokeText(s, x, y, width); }
+  g.fillStyle = fill; g.fillText(s, x, y, width);
 }
 function sky(g, W, H, a, b) { const l = g.createLinearGradient(0, 0, 0, H); l.addColorStop(0, a); l.addColorStop(1, b); g.fillStyle = l; g.fillRect(0, 0, W, H); }
 
@@ -42,13 +42,13 @@ const GAMES = {
         if (y === 0 && buffer > 0) jump();
         next -= v * dt;
         if (next <= 0) {
-          const bird = t > 7 && rnd() < 0.34, n = 1 + Math.floor(rnd() * (t > 8 ? 3 : 2)), tall = rnd() < 0.4;
+          const bird = t > 7 && rnd() < Math.min(0.48, 0.28 + t * 0.005), n = 1 + Math.floor(rnd() * (t > 8 ? 3 : 2)), tall = rnd() < 0.4;
           obs.push(bird ? { x: W + 30, bird, w: 34, h: 22, y: 12 + Math.floor(rnd() * 2) * 14 } : { x: W + 30, w: n * 19, h: tall ? 50 : 36, y: 0, n });
-          next = v * (0.86 + rnd() * 0.72);
+          next = v * (0.86 + rnd() * (0.72 - Math.min(0.34, t * 0.008)));
         }
         for (const o of obs) o.x -= (o.bird ? v * 1.12 : v) * dt;
         obs = obs.filter(o => o.x > -80);
-        if (obs.some(o => o.x < 50 + 30 && o.x + o.w > 50 + 6 && y < o.y + o.h - 5 && y + 44 > o.y + 4)) { dead = 0.001; vy = 420; y += 1; burst(66, G - y - 24, '#5ed16a'); }
+        if (obs.some(o => o.x < 50 + 24 && o.x + o.w > 50 + 8 && y < o.y + o.h - 9 && y + 44 > o.y + 4)) { dead = 0.001; vy = 420; y += 1; burst(66, G - y - 24, '#5ed16a'); }
       },
       draw(g) {
         sky(g, W, H, '#1c2a68', '#ff9f6b');
@@ -83,7 +83,7 @@ const GAMES = {
         if (t < 3) text(g, 'Touche pour sauter', W / 2, H * 0.4, 26);
       },
       peek: () => ({ y, v: 300 + t * 9, next: obs.find(o => o.x + o.w > 56) }),
-      down() { held = true; buffer = 0.13; }, up() { held = false; },
+      down() { held = true; buffer = 0.17; }, up() { held = false; },
     };
   },
 
@@ -95,7 +95,7 @@ const GAMES = {
         if (dead) { dead += dt; y += (vy += 1100 * dt) * dt; if (dead > 0.8) over(); return; }
         t += dt; const v = Math.min(225, 152 + t * 1.7);
         x += v * dt; next -= v * dt; vy += 1050 * dt; y += vy * dt;
-        if (next <= 0) { const gap = Math.max(132, 180 - t * 1.4); lastC = clamp(lastC + (rnd() - 0.5) * 2 * Math.min(150, 85 + made * 6), H * 0.14 + gap / 2, H * 0.88 - gap / 2); gates.push({ x: W + 10, c: lastC, gap, m: made > 9 ? 8 + Math.min(16, made / 2) : 0, y0: lastC, a: rnd() * 6, k: C[made++ % 4] }); next = 228; }
+        if (next <= 0) { const gap = Math.max(146, 202 - t * 1.45); lastC = clamp(lastC + (rnd() - 0.5) * 2 * Math.min(124, 68 + made * 5), H * 0.14 + gap / 2, H * 0.88 - gap / 2); gates.push({ x: W + 10, c: lastC, gap, m: made > 12 ? 6 + Math.min(12, made / 2) : 0, y0: lastC, a: rnd() * 6, k: C[made++ % 4] }); next = 228; }
         for (const o of gates) { o.x -= v * dt; if (o.m) o.c = o.y0 + Math.sin(t * 1.6 + o.a) * o.m; if (!o.ok && o.x + 50 < 80) { o.ok = true; score(++n); } }
         gates = gates.filter(o => o.x > -70);
         if (y > H - 14 || y < 14 || gates.some(o => o.x < 96 && o.x + 50 > 66 && Math.abs(y - o.c) > o.gap / 2 - 12)) { dead = 0.001; vy = -260; burst(80, y, '#ff9f2e'); }
@@ -179,7 +179,7 @@ const GAMES = {
   stack({ W, H, score, over, burst, pop }) {
     const h = 34, base = H * 0.78, C = i => `hsl(${(i * 17 + 10) % 360} 78% 62%)`;
     let blocks = [{ x: W / 2 - 85, w: 170 }], cur = null, cam = 0, falls = [], end = 0, t = 0;
-    const spawn = () => { const n = blocks.length, w = blocks[n - 1].w; cur = { x: n % 2 ? -w * 0.4 : W - w * 0.6, w, v: (195 + n * 13) * (n % 2 ? 1 : -1) }; };
+    const spawn = () => { const n = blocks.length, w = blocks[n - 1].w; cur = { x: n % 2 ? -w * 0.4 : W - w * 0.6, w, v: (Math.min(475, 167 + n * 12)) * (n % 2 ? 1 : -1) }; };
     spawn();
     return {
       update(dt) {
@@ -203,7 +203,7 @@ const GAMES = {
         if (end) return;
         const top = blocks[blocks.length - 1], n = blocks.length, d = cur.x - top.x, y = base - n * h;
         if (Math.abs(d) >= top.w) { falls.push({ x: cur.x, w: cur.w, y, vy: 0, a: 0, s: 1, c: C(n) }); end = 0.001; return; }
-        if (Math.abs(d) < 5) { blocks.push({ x: top.x, w: Math.min(170, top.w + 3) }); pop('Parfait !', W / 2, y + cam - 26); burst(W / 2, y + cam, '#ffd23f'); }
+        if (Math.abs(d) < (n < 6 ? 10 : 6)) { blocks.push({ x: top.x, w: Math.min(170, top.w + 3) }); pop('Parfait !', W / 2, y + cam - 26); burst(W / 2, y + cam, '#ffd23f'); }
         else {
           const w = top.w - Math.abs(d), x = Math.max(cur.x, top.x);
           falls.push({ x: d > 0 ? x + w : cur.x, w: Math.abs(d), y, vy: 0, a: 0, s: Math.sign(d) * 2, c: C(n) });
@@ -225,7 +225,7 @@ const GAMES = {
         glow = Math.max(0, glow - dt);
         if (end) { end += dt; if (end > 1) over(); return; }
         if (mode !== 'show') return;
-        t += dt; const step = Math.max(0.2, 0.46 - seq.length * 0.024), i = Math.floor(t / step);
+        t += dt; const step = Math.max(0.245, 0.51 - seq.length * 0.029), i = Math.floor(t / step);
         if (t >= 0 && i < seq.length) { if (t % step < step * 0.68) { lit = seq[i]; glow = 0.05; } } else if (i >= seq.length) { mode = 'play'; lit = -1; }
       },
       draw(g) {
@@ -287,14 +287,14 @@ const GAMES = {
   snake({ W, H, rnd, score, over, burst }) {
     const N = 15, C = 23, M = Math.min(26, Math.floor((H - 130) / C)), X0 = (W - N * C) / 2, Y0 = 74; let body = [[7, 9], [7, 10], [7, 11]], dir = [0, -1], queue = [], t = 0, clock = 0, n = 0, dead = 0, from = null, food = null, bonus = 0, eaten = 0; const rocks = [], rock = (x, y) => rocks.some(r => r[0] === x && r[1] === y);
     const place = () => { do { food = [Math.floor(rnd() * N), Math.floor(rnd() * M)]; } while (rock(...food) || body.some(b => b[0] === food[0] && b[1] === food[1])); bonus = rnd() < 0.18 ? 1 : 0; }; place();
-    const turn = d => { const l = queue.at(-1) || dir; if (queue.length < 2 && l[0] + d[0] | l[1] + d[1]) queue.push(d); };
+    const turn = d => { const l = queue.at(-1) || dir; if (queue.length < 2 && l[0] * d[0] + l[1] * d[1] === 0) queue.push(d); };
     return {
       update(dt) {
         if (dead) { dead += dt; if (dead > 0.9) over(); return; }
-        t += dt; clock += dt; const step = Math.max(0.075, 0.138 - n * 0.0022); if (clock < step) return; clock -= step;
+        t += dt; clock += dt; const step = Math.max(0.088, 0.174 - n * 0.0035); if (clock < step) return; clock -= step;
         if (queue.length) dir = queue.shift(); const h = [body[0][0] + dir[0], body[0][1] + dir[1]];
         if (h[0] < 0 || h[1] < 0 || h[0] >= N || h[1] >= M || rock(...h) || body.slice(0, -1).some(b => b[0] === h[0] && b[1] === h[1])) { dead = 0.001; burst(X0 + body[0][0] * C + 11, Y0 + body[0][1] * C + 11, '#5ed16a'); return; }
-        body.unshift(h); if (h[0] === food[0] && h[1] === food[1]) { n += bonus ? 3 : 1; score(n); burst(X0 + h[0] * C + 11, Y0 + h[1] * C + 11, bonus ? '#ffd23f' : '#ff5d52'); if (++eaten % 3 === 0 && rocks.length < 16) { let r, k = 0; do { r = [1 + Math.floor(rnd() * (N - 2)), 1 + Math.floor(rnd() * (M - 2))]; } while (++k < 60 && (rock(...r) || Math.abs(r[0] - h[0]) + Math.abs(r[1] - h[1]) < 6 || body.some(b => b[0] === r[0] && b[1] === r[1]))); if (k < 60) rocks.push(r); } place(); } else body.pop();
+        body.unshift(h); if (h[0] === food[0] && h[1] === food[1]) { n += bonus ? 3 : 1; score(n); burst(X0 + h[0] * C + 11, Y0 + h[1] * C + 11, bonus ? '#ffd23f' : '#ff5d52'); if (++eaten % 4 === 0 && rocks.length < 16) { let r, k = 0; do { r = [1 + Math.floor(rnd() * (N - 2)), 1 + Math.floor(rnd() * (M - 2))]; } while (++k < 60 && (rock(...r) || Math.abs(r[0] - h[0]) + Math.abs(r[1] - h[1]) < 6 || body.some(b => b[0] === r[0] && b[1] === r[1]))); if (k < 60) rocks.push(r); } place(); } else body.pop();
       },
       draw(g) {
         sky(g, W, H, '#1d3b2f', '#0f221b'); box(g, X0 - 5, Y0 - 5, N * C + 10, M * C + 10, 10, '#28513f', 4);
@@ -363,7 +363,7 @@ const GAMES = {
     return {
       update(dt) {
         if (dead) { dead += dt; a += Math.sign(a) * dt * 3; if (dead > 0.9) over(); return; }
-        t += dt; walk += dt * 5; score(Math.floor(t)); if ((gust -= dt) <= 0) { wind = (rnd() - 0.5) * (1.7 + t * 0.1); gust = 0.45 + rnd() * 0.8; }
+        t += dt; walk += dt * 5; score(Math.floor(t)); if ((gust -= dt) <= 0) { wind = (rnd() - 0.5) * (1.3 + t * 0.085 + Math.max(0, t - 14) * 0.16); gust = 0.45 + rnd() * 0.8; }
         va += (a * (4.2 + t * 0.06) + wind + push * 5.4) * dt; va *= 1 - dt * 0.6; a += va * dt; if (Math.abs(a) > 1.05) { dead = 0.001; burst(W / 2, H * 0.6, '#ffd23f'); }
       },
       draw(g) {
@@ -425,7 +425,7 @@ const GAMES = {
       update(dt) { t += dt; stun = Math.max(0, stun - dt); who.in = Math.min(1, who.in + dt * 6); if (!from && !fly) dx *= 1 - Math.min(1, dt * 14); if (fly) { fly.x += fly.d * 1500 * dt; if (Math.abs(fly.x) > W) { fly = null; dx = 0; if (--left <= 0) { rule = pickRules(2); left = 5 + Math.floor(rnd() * 3); pop('Nouvelles règles !', W / 2, H * 0.32); } who = make(); } } },
       draw(g) {
         sky(g, W, H, '#2a1440', '#0f0a1e'); for (let i = 0; i < 3; i++) { g.globalAlpha = 0.14; poly(g, [[W * (0.2 + i * 0.3), 0], [W * (0.1 + i * 0.3) + Math.sin(t + i) * 60, H], [W * (0.36 + i * 0.3) + Math.sin(t + i) * 60, H]], ['#ff7ac2', '#3f8cff', '#ffd23f'][i], 0); g.globalAlpha = 1; }
-        box(g, 16, 66, W - 32, rule.length > 1 ? 84 : 58, 14, '#fff6df', 4); rule.forEach((r, i) => text(g, RULES[r][0], W / 2, 96 + i * 32, RULES[r][0].length > 22 ? 21 : 25, INK, 'center', false)); const x = fly ? fly.x : dx; person(g, who, W / 2 + x, H * 0.46 - (1 - who.in) * 60, x / 700);
+        box(g, 16, 66, W - 32, rule.length > 1 ? 84 : 58, 14, '#fff6df', 4); rule.forEach((r, i) => text(g, RULES[r][0], W / 2, 96 + i * 32, RULES[r][0].length > 22 ? 21 : 25, INK, 'center', false, W - 56)); const x = fly ? fly.x : dx; person(g, who, W / 2 + x, H * 0.46 - (1 - who.in) * 60, x / 700);
         const a = clamp(Math.abs(x) / 70, 0, 1); if (a > 0.05) { g.globalAlpha = a; text(g, x > 0 ? 'ENTRE' : 'DÉGAGE', W / 2 + Math.sign(x) * 60, H * 0.27, 40, x > 0 ? '#5ed16a' : '#ff5d52'); g.globalAlpha = 1; } text(g, '◀ Dégage', 74, H - 60, 24, '#ff8a80'); text(g, 'Entre ▶', W - 70, H - 60, 24, '#7fe08a'); if (stun) text(g, 'Mauvais choix !', W / 2, H * 0.78, 28, '#ffd23f');
       },
       peek: () => ({ good: rule.every(r => RULES[r][1](who)), ready: !fly && !stun }), down(x) { from = x; }, move(x) { if (from !== null && !fly) dx = x - from; }, up() { if (from !== null && Math.abs(dx) > 55) judge(Math.sign(dx)); from = null; }, judge,
@@ -437,7 +437,7 @@ const GAMES = {
     return {
       update(dt) {
         t += dt; hx += hv * dt; if (hx < 74 || hx > W - 74) hv = -hv; if (!ball.on) return; ball.t += dt; const oy = ball.y; ball.vy += 1500 * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.a += ball.vx * dt * 0.02; ball.s = Math.max(0.62, ball.s - dt * 0.5);
-        if (ball.vy > 0 && oy <= hy && ball.y > hy) { const d = Math.abs(ball.x - hx); if (d < 23) { combo++; const k = d < 7 ? 3 : 2; n += k; score(n); burst(hx, hy + 14, '#ffd23f'); pop(k === 3 ? 'Swish ! +3' : combo > 2 ? `Série de ${combo} ! +2` : '+2', hx, hy - 60); hv = (rnd() < 0.5 ? -1 : 1) * (45 + Math.min(110, n * 5)); if (n > 1) hy = H * (0.24 + rnd() * 0.12); ball.in = true; } else if (d < 44) { ball.vx = (ball.x > hx ? 1 : -1) * 130; ball.vy = -190; } }
+        if (ball.vy > 0 && oy <= hy && ball.y > hy) { const d = Math.abs(ball.x - hx); if (d < (n < 5 ? 29 : 24)) { combo++; const k = d < 7 ? 3 : 2; n += k; score(n); burst(hx, hy + 14, '#ffd23f'); pop(k === 3 ? 'Swish ! +3' : combo > 2 ? `Série de ${combo} ! +2` : '+2', hx, hy - 60); hv = (rnd() < 0.5 ? -1 : 1) * (26 + Math.min(105, n * 4)); if (n > 1) hy = H * (0.24 + rnd() * 0.12); ball.in = true; } else if (d < 44) { ball.vx = (ball.x > hx ? 1 : -1) * 130; ball.vy = -190; } }
         if (ball.y > H + 40 || ball.t > 2.6) { if (!ball.in) combo = 0; reset(); }
       },
       draw(g) {
@@ -456,10 +456,10 @@ const GAMES = {
     return { title: word ? 'Quel MOT est écrit ?' : 'Quelle COULEUR vois-tu ?', hue: word ? '#ffd23f' : '#7fdccf', big: N[w][0], color: N[c][1], opts: mix.map(i => N[i][0]), good: mix.indexOf(word ? w : c) };
   }),
   calc: ctx => choices(ctx, (rnd, n) => {
-    const r = (a, b) => a + Math.floor(rnd() * (b - a + 1)), k = Math.floor(rnd() * 3), top = 24 + n * 5;
+    const r = (a, b) => a + Math.floor(rnd() * (b - a + 1)), k = Math.floor(rnd() * 3), top = Math.min(90, 14 + n * 4);
     let a = r(3, top), b = r(2, top), s, v;
-    if (k === 0) { s = `${a} + ${b}`; v = a + b; } else if (k === 1) { if (a < b) [a, b] = [b, a]; s = `${a} − ${b}`; v = a - b; } else { a = r(4, 12); b = r(4, 9 + Math.min(6, n >> 2)); s = `${a} × ${b}`; v = a * b; }
-    if (n > 3 && rnd() < 0.45) { const c = r(2, 19); if (rnd() < 0.5 && v > c) { s += ` − ${c}`; v -= c; } else { s += ` + ${c}`; v += c; } }
+    if (k === 0) { s = `${a} + ${b}`; v = a + b; } else if (k === 1) { if (a < b) [a, b] = [b, a]; s = `${a} − ${b}`; v = a - b; } else { a = r(2, n < 4 ? 6 : 12); b = r(2, 7 + Math.min(5, n >> 2)); s = `${a} × ${b}`; v = a * b; }
+    if (n > 5 && rnd() < 0.38) { const c = r(2, 19); if (rnd() < 0.5 && v > c) { s += ` − ${c}`; v -= c; } else { s += ` + ${c}`; v += c; } }
     const set = new Set([v]); while (set.size < 4) { const x = v + [-10, -3, -2, -1, 1, 2, 3, 10][Math.floor(rnd() * 8)]; if (x >= 0) set.add(x); }
     const opts = [...set].map(x => [rnd(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
     return { title: 'Le plus de calculs possible', big: s, color: '#fff6df', opts: opts.map(String), good: opts.indexOf(v) };
@@ -475,7 +475,7 @@ function choices({ W, H, rnd, score, burst }, make) {
       sky(g, W, H, '#29407f', '#0d1433');
       text(g, q.title, W / 2, H * 0.19, q.hue ? 28 : 20, q.hue || '#b9c4e6'); text(g, q.big, W / 2, H * 0.37, (q.big.length > 8 ? 48 : 62) * (1 + bounce * 0.25), q.color);
       if (stun) text(g, 'Raté, attends…', W / 2, H * 0.5, 24, '#ff8a80');
-      q.opts.forEach((o, i) => { const x = 16 + (i % 2) * (bw + 12), y = y0 + (i >> 1) * (bh + 14); g.globalAlpha = stun ? 0.4 : 1; g.fillStyle = INK; g.beginPath(); g.roundRect(x, y + 6, bw, bh, 18); g.fill(); box(g, x, y, bw, bh, 18, B[i]); text(g, o, x + bw / 2, y + bh / 2, 30, INK, 'center', false); g.globalAlpha = 1; });
+      q.opts.forEach((o, i) => { const x = 16 + (i % 2) * (bw + 12), y = y0 + (i >> 1) * (bh + 14); g.globalAlpha = stun ? 0.4 : 1; g.fillStyle = INK; g.beginPath(); g.roundRect(x, y + 6, bw, bh, 18); g.fill(); box(g, x, y, bw, bh, 18, B[i]); text(g, o, x + bw / 2, y + bh / 2, 30, INK, 'center', false, bw - 18); g.globalAlpha = 1; });
     },
     down(x, y) {
       if (stun || y < y0 || y > y0 + bh * 2 + 14) return;
@@ -500,15 +500,17 @@ function create(type, W, H, seed, on) {
     peek: () => game.peek?.(), game,
     get total() { return total; }, get done() { return done; },
     update(dt) { if (done) return; game.update(dt); fx.forEach(p => { p.t -= dt; p.x += p.vx * dt; p.y += (p.vy += 500 * dt) * dt; }); fx = fx.filter(p => p.t > 0); pops.forEach(p => { p.t -= dt; p.y -= 50 * dt; }); pops = pops.filter(p => p.t > 0); },
-    draw(g) { game.draw(g); fx.forEach(p => disc(g, p.x, p.y, p.r * p.t * 2, p.c, 0)); pops.forEach(p => text(g, p.s, p.x, p.y, 28, '#ffd23f')); },
+    draw(g) { game.draw(g); fx.forEach(p => disc(g, p.x, p.y, p.r * p.t * 2, p.c, 0)); pops.forEach(p => text(g, p.s, clamp(p.x,112,W-112), p.y, 26, '#ffd23f', 'center', true, 210)); },
     down: (x, y) => !done && game.down?.(x, y), move: (x, y) => !done && game.move?.(x, y), up: () => game.up?.(),
   };
 }
 
 // Branche un jeu sur un <canvas> plein écran ; renvoie une fonction d'arrêt.
 function start(canvas, type, { seed, duration, score, over, rank }) {
-  const g = canvas.getContext('2d'), ratio = Math.min(devicePixelRatio || 1, 2.5), W = 360, H = Math.round(W * innerHeight / innerWidth);
-  canvas.width = innerWidth * ratio; canvas.height = innerHeight * ratio;
+  const g = canvas.getContext('2d'), ratio = Math.min(devicePixelRatio || 1, 2.5), W = 360, H = clamp(Math.round(W * innerHeight / innerWidth), 610, 860);
+  canvas.width = Math.round(Math.min(innerWidth, innerHeight * W / H) * ratio);
+  canvas.height = Math.round(canvas.width * H / W);
+  canvas.style.cssText = 'margin:auto;width:min(100vw,' + (100*W/H) + 'dvh);height:min(100dvh,' + (100*H/W) + 'vw)';
   const k = canvas.width / W, RUSH = duration > 22000 ? 8000 : 0;
   // Dans les huit dernières secondes, chaque point gagné compte double
   let raw = 0, sum = 0, bump = 0, shake = 0, was = null, moved = 0, raf, last = performance.now(), end = last + duration, acc = 0; const left = () => end - performance.now(), rush = () => RUSH && left() < RUSH;
@@ -524,11 +526,12 @@ function start(canvas, type, { seed, duration, score, over, rank }) {
     const j = shake * shake * 5; g.setTransform(k, 0, 0, k, (Math.random() - 0.5) * j * k, (Math.random() - 0.5) * j * k); game.draw(g); g.setTransform(k, 0, 0, k, 0, 0);
     const sec = Math.max(0, Math.ceil((end - now) / 1000)), hot = rush() && sec > 0 && !game.done, beat = 1 - ((end - now) % 1000) / 1000;
     if (hot) { g.strokeStyle = `rgba(255,120,60,${0.9 - beat * 0.6})`; g.lineWidth = 12; g.strokeRect(0, 0, W, H); }
-    text(g, String(sum), 18, 40, 44 + bump * 14, bump > 0.3 ? '#ffd23f' : '#fff', 'left'); text(g, String(sec), W - 18, 40, hot ? 34 + (1 - beat) * 12 : 32, hot ? '#ff7a5a' : '#ffd23f', 'right');
-    if (hot && sec > 4) text(g, 'POINTS DOUBLÉS !', W / 2, 54, 18 + (1 - beat) * 3, '#ff9a5a');
-    const o = rank?.(); if (o) { if (was !== null && o.r !== was) moved = 1.2; was = o.r; text(g, `${o.r}${o.r === 1 ? 'er' : 'e'}`, W / 2, 30, 26 + moved * 8, o.r === 1 ? '#ffd23f' : '#fff'); if (o.name && !(hot && sec > 4)) text(g, o.first ? (o.gap ? `+${o.gap} sur ${o.name}` : `à égalité avec ${o.name}`) : `${o.gap} derrière ${o.name}`, W / 2, 52, 14, '#ffffffcc'); }
+    text(g, String(sum), 18, 40, 38 + bump * 8, bump > 0.3 ? '#ffd23f' : '#fff', 'left', true, 80); text(g, String(sec), W - 18, 40, hot ? 34 + (1 - beat) * 12 : 32, hot ? '#ff7a5a' : '#ffd23f', 'right');
+    if (hot && sec > 4) text(g, 'POINTS ×2', W / 2, 53, 17, '#ff9a5a', 'center', true, 145);
+    const o = rank?.(); if (o) { if (was !== null && o.r !== was) moved = 1.2; was = o.r; text(g, `${o.r}${o.r === 1 ? 'er' : 'e'}`, W / 2, 24, 24 + moved * 5, o.r === 1 ? '#ffd23f' : '#fff'); if (o.name && !(hot && sec > 4)) text(g, o.first ? (o.gap ? `+${o.gap} sur ${o.name}` : `à égalité avec ${o.name}`) : `${o.gap} derrière ${o.name}`, W / 2, 51, 15, '#ffffff', 'center', true, 148); }
   })(last);
   return () => { cancelAnimationFrame(raf); canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = null; };
 }
 root.Minis = { start, create, types: Object.keys(GAMES) };
 })(typeof window === 'undefined' ? module.exports : window);
+

@@ -3,17 +3,21 @@
 import * as THREE from '/three.module.js';
 import { merge, buildRide, DRINK } from '/rides.js';
 import { buildWorld, cowParts } from '/valais3d.js';
-const C = window.circuit(), K = window.KartRace, { L } = C, TAU = Math.PI * 2, HP = Math.PI / 2;
+const C = window.circuit(), K = window.KartRace, TAU = Math.PI * 2, HP = Math.PI / 2;
 const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const DOTS = ['#d9574a', '#4b8fd0', '#e2b13f', '#5aa86a'];
 const LEVELS = [1, 0.82, 0.68, 0.55, 0.45]; // finesse de l'image
-let stage = null, quality = 0;
+let stage = null, quality = 0; // une seule scène en mémoire : celle du circuit en cours
 
 const paint = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), ball = (r = 1) => new THREE.SphereGeometry(r, 14, 10), tube = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n);
 
 // ---------- Mise en place, une seule fois ----------
-export function preload() { try { return (stage ||= createStage()); } catch (e) { console.error(e); return null; } }
+export function preload(map = 0) {
+  window.circuit(map);
+  if (stage && stage.map !== C.map) { const old = stage; stage = null; plan = null; old.canvas.remove(); old.scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { m.map?.dispose(); m.dispose(); } if (o.isInstancedMesh) o.dispose(); }); old.renderer.dispose(); old.renderer.forceContextLoss(); }
+  try { return (stage ||= createStage()); } catch (e) { console.error(e); return null; }
+}
 function createStage() {
   const canvas = document.createElement('canvas'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setScissorTest(true);
@@ -57,11 +61,13 @@ function createStage() {
 
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; // les ombres du décor ne sont calculées qu'une fois
   // Positions du décor calculées une fois par image, pas une fois par joueur
+  // Le tracé en rouge, visible seulement pendant la vue d'ensemble avant le départ
+  const trail = (() => { const pos = [], idx = [], n = Math.round(C.L / 5), q = {}; for (let i = 0; i <= n; i++) { for (const x of [-9, 9]) { C.pos(i / n * C.L, x, 3, q); pos.push(q.x, q.y, q.z); } if (i < n) { const b = i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#e8402f', side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthTest: false, fog: false })); m.renderOrder = 5; m.visible = false; scene.add(m); return m; })();
   scene.updateMatrixWorld(true); scene.traverse(o => { if (o.isInstancedMesh || (o.isMesh && !o.parent?.parent)) o.matrixAutoUpdate = o.matrixAutoUpdate && !o.isInstancedMesh; }); scene.matrixWorldAutoUpdate = false;
   const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 2600);
   // Une première image cachée : les matières et les ombres sont prêtes avant le départ, donc pas d'à-coup
   { const p = C.pos(-20, 0, 6); cam.position.set(p.x, p.y, p.z); const o = C.pos(20, 0, 3); cam.lookAt(o.x, o.y, o.z); cam.updateMatrixWorld(); renderer.setSize(320, 180, false); renderer.setViewport(0, 0, 320, 180); renderer.setScissor(0, 0, 320, 180); boxes.count = barrels.count = 1; const all = []; scene.traverse(q => { if (q.frustumCulled && q.isMesh) { q.frustumCulled = false; all.push(q); } }); renderer.render(scene, cam); all.forEach(q => { q.frustumCulled = true; }); }
-  return { canvas, renderer, world, scene, cam, lay, solid, boxes, barrels, cows, bananas, beers, missiles, bombs, puff, flow, pm, parts, blobM, blobG, bubbleM, bubbleG, P };
+  return { map: C.map, trail, canvas, renderer, world, scene, cam, lay, solid, boxes, barrels, cows, bananas, beers, missiles, bombs, puff, flow, pm, parts, blobM, blobG, bubbleM, bubbleG, P };
 }
 
 function nameTag(text) {
@@ -88,12 +94,14 @@ function drawMap(cv, race, racers, colorOf, me) {
 
 // ---------- Une course ----------
 // racers : [{ id, name, look, bot, level }]. on.dash(liste) : à envoyer aux manettes ; on.end(classement) ; on.sound(événement)
-export function openRace(root, { racers, items, on }) {
-  const race = K.make(racers), people = race.karts.filter(k => !k.bot).slice(0, 4), views = (people.length ? people : [null]).map((k, i) => ({ k, i })), n = views.length;
-  root.innerHTML = `<div class="race3d n${n}"><div class="cells">${views.map((v, i) => `<section style="--dot:${DOTS[i]}">${v.k ? `<header><b></b><span></span></header><div class="slot"><i></i></div><strong>${esc(racers[v.k.i].name)}</strong><em class="drift"></em><u class="style"></u>` : ''}<canvas></canvas><p></p></section>`).join('')}</div>${n === 1 ? '<ol class="order"></ol>' : ''}<h1 class="call"></h1><div class="title"><h1>Grand Prix du Valais</h1><p>${C.LAPS} tours, ${(L / 1000).toFixed(1).replace('.', ',')} km par tour</p></div></div>`;
+export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
+  window.circuit(circuitNo);
+  quality = racers.filter(k => !k.bot).length >= 3 ? 1 : 0;
+  const race = K.make(racers, { map: circuitNo }), L = C.L, people = race.karts.filter(k => !k.bot).slice(0, 4), views = (people.length ? people : [null]).map((k, i) => ({ k, i })), n = views.length;
+  root.innerHTML = `<div class="race3d n${n}"><div class="cells">${views.map((v, i) => `<section style="--dot:${DOTS[i]}">${v.k ? `<header><b></b><span></span></header><div class="slot"><i></i></div><strong>${esc(racers[v.k.i].name)}</strong><em class="drift"></em><u class="style"></u>` : ''}<canvas></canvas><p></p></section>`).join('')}</div>${n === 1 ? '<ol class="order"></ol>' : ''}<h1 class="call"></h1><div class="title"><h1>${esc(C.name)}</h1><p>📺 Joue sur la TV, ${C.LAPS} tours de ${(L / 1000).toFixed(1).replace('.', ',')} km</p></div></div>`;
   const wrap = root.firstElementChild, cells = [...wrap.querySelectorAll('section')], call = wrap.querySelector('.call'), order = wrap.querySelector('.order');
   const colorOf = k => { const v = views.find(o => o.k === k); return v ? DOTS[v.i] : '#8d989b'; };
-  const S = preload(); let raf = 0, stopped = false, last = performance.now(), acc = 0, clock = 0, sent = new Map(), sendAt = 0, hudAt = 0, count = null, slow = 0, seenFrames = 0, ended = false;
+  const S = preload(circuitNo); let raf = 0, stopped = false, last = performance.now(), acc = 0, clock = 0, sent = new Map(), sendAt = 0, hudAt = 0, count = null, slow = 0, stable = 0, seenFrames = 0, ended = false;
   if (S) { wrap.prepend(S.canvas); S.canvas.className = 'view'; } else wrap.classList.add('flat');
 
   const rigs = !S ? [] : race.karts.map(k => {
@@ -122,7 +130,7 @@ export function openRace(root, { racers, items, on }) {
       if (k.star && chance(60)) rear((Math.random() - 0.5) * 4, Math.random() * 3 - 1, 0.6 + Math.random() * 3, { c: ['#ffe08a', '#ff9ad0', '#9fe0ff', '#b8ffb0'][Math.random() * 4 | 0], s: 0.6, life: 0.5, v: 1.5, up: 2, a: 1, grow: -0.4 });
       if (k.magnet && chance(60)) for (const e of [-1.2, 1.2]) rear(e, 3, 1.2, { c: '#6fc0ff', s: 0.9, life: 0.3, v: 0.6, up: 0.5, a: 0.9, grow: -1.5 });
       if (k.slow && chance(30)) rear((Math.random() - 0.5) * 3, 0, 3.4, { c: '#b48ae0', s: 0.8, life: 0.7, v: 0.8, up: 0.4, a: 0.7, g: 5, grow: 0.3 });
-      const snow = C.place(s) === 'col', off = Math.abs(x) > C.HALF;
+      const snow = C.winter || C.place(s) === 'col', off = Math.abs(x) > C.HALF;
       if (!h && k.v > 12 && (off || snow) && chance(26)) rear((Math.random() - 0.5) * 3, 2.4, 0.3, { c: snow ? '#ffffff' : '#a48f63', s: 1.2, life: 0.55, v: 1.6, up: 2.4, a: 0.55, grow: 3.4 });
       if (k.slide && !h) for (const e of [-1.5, 1.5]) if (chance(24)) rear(e, 2.1, 0.3, { c: '#e6e1d6', s: 1.2, life: 0.6, v: 1.4, up: 1, a: 0.5, grow: 3.2 });
       if ((k.slide || k.charge > 0.5) && !h) for (const e of [-1.5, 1.5]) if (chance(44)) rear(e, 2, 0.2, { c: k.charge >= 2 ? '#c77dff' : k.charge >= 1 ? '#ffb13d' : '#9fd6ff', s: 0.45, life: 0.24, v: 2.4, up: 3, a: 1, g: 9, grow: 0 });
@@ -140,7 +148,7 @@ export function openRace(root, { racers, items, on }) {
   }
 
   // ----- Caméras -----
-  const tour = [[[-330, 74, 330], [-60, 14, 90]], [[-190, 34, 262], [70, 40, 70]], [[-70, 17, 214], [40, 9, 194]]], ta = new THREE.Vector3(), tb = new THREE.Vector3(), look = new THREE.Vector3();
+  const LOOP = 3.4, ta = new THREE.Vector3(), look = new THREE.Vector3();
   function aim(view, a, dt, w, h) {
     const { cam } = S, k = view.k ?? race.karts.find(o => o.rank === 1), r = rigs[k.i].w; cam.aspect = w / h; cam.up.set(0, 1, 0);
     if (k.done !== null) { const o = clock * 0.5 + view.i, y = r.py + 4.4; cam.position.set(r.px + Math.sin(o) * 11, y, r.pz + Math.cos(o) * 11); look.set(r.px, r.py + 2.4, r.pz); view.fov = 55; }
@@ -158,9 +166,10 @@ export function openRace(root, { racers, items, on }) {
   function render(a, dt) {
     const { renderer, cam, scene } = S, W = wrap.clientWidth, H = wrap.clientHeight; if (!W || !H) return;
     const ratio = Math.min(devicePixelRatio || 1, Math.sqrt(1920 * 1080 / (W * H)), 2) * LEVELS[quality], sig = [W, H, ratio].join(); if (sig !== sizeSig) { sizeSig = sig; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); }
-    if (race.t < -3.6) { // Survol avant le départ
-      const u = clamp((race.t + K.INTRO) / (K.INTRO - 3.6), 0, 1) * (tour.length - 1), i = Math.min(tour.length - 2, Math.floor(u)), f = u - i, e = f * f * (3 - 2 * f);
-      cam.position.copy(ta.set(...tour[i][0]).lerp(tb.set(...tour[i + 1][0]), e)); look.copy(ta.set(...tour[i][1]).lerp(tb.set(...tour[i + 1][1]), e)); cam.fov = 55; cam.aspect = W / H; cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); S.world.cull(cam.position, (n > 2 ? 0.85 : 1) * (quality > 1 ? 0.65 : 1));
+    S.trail.visible = race.t < -LOOP;
+    if (race.t < -LOOP) { // le circuit entier vu du ciel, puis on descend sur la grille
+      const u = clamp((race.t + K.INTRO) / (K.INTRO - LOOP), 0, 1), e = u * u * (3 - 2 * u), far = clamp(1.55 / (W / H), 1, 1.7);
+      cam.position.copy(ta.set(lerp(170, -90, e), lerp(470, 420, e), lerp(500, 430, e)).multiplyScalar(far)); look.set(0, 20, 14); cam.fov = 50; cam.aspect = W / H; cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); S.world.cull(cam.position, 0.6);
       rigs.forEach(r => { r.tag.visible = false; }); S.pm.uniforms.px.value = H * ratio; renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H); return renderer.render(scene, cam);
     }
     views.forEach(view => {
@@ -174,21 +183,37 @@ export function openRace(root, { racers, items, on }) {
   // ----- Informations à l'écran -----
   const NAMES = Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v[0]])), ROLL = Object.values(NAMES);
   const set = (el, v) => { if (el && el.dataset.v !== String(v)) { el.dataset.v = v; return true; } };
+  function danger(k) {
+    if (race.t < 0 || k.h > 0 || k.safe || k.v < 8) return '';
+    let nearest = Math.min(46, k.v * 1.15), warning = '';
+    function check(o, x, name) {
+      const d = ((o.s - k.s) % L + L) % L;
+      if (d > 2 && d < nearest && Math.abs(x - k.x) < 2.7) {
+        nearest = d;
+        warning = name + (x > 4 || (x > k.x && x > -4) ? '  ←' : '  →');
+      }
+    }
+    C.barrels.forEach((o,i) => { if (race.barrels[i] <= race.t && !k.boost) check(o,o.x,'Tonneau'); });
+    for (const o of C.slows) check(o,o.x,'Freinage');
+    for (const o of race.bananas) check(o,o.x,'Banane');
+    for (const o of race.beers) check(o,o.x,'Flaque');
+    return warning;
+  }
   function hud() {
     views.forEach((v, i) => {
-      const c = cells[i]; drawMap(c.querySelector('canvas'), race, racers, colorOf, v.k?.i); if (!v.k) return;
+      const c = cells[i]; if (clock >= (v.nextMap || 0)) { v.nextMap = clock + (n > 2 ? 0.12 : 0.075); drawMap(c.querySelector('canvas'), race, racers, colorOf, v.k?.i); } if (!v.k) return;
       const k = v.k, [b, sp, slot, msg] = [c.querySelector('header b'), c.querySelector('header span'), c.querySelector('.slot'), c.querySelector('p')];
-      if (set(b, k.rank)) { b.innerHTML = `${k.rank}<small>${k.rank === 1 ? 'er' : 'e'}</small>`; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+      if (set(b, k.rank)) { b.innerHTML = `${k.rank}<small>${k.rank === 1 ? 'er' : 'e'}</small>`; b.classList.remove('bump'); requestAnimationFrame(() => b.classList.add('bump')); }
       const lap = race.lap(k); if (set(sp, lap)) sp.textContent = lap === race.laps ? 'Dernier tour' : `Tour ${lap} / ${race.laps}`;
       const it = k.roll > 0 ? 'roll' + Math.floor(clock * 14) : k.item || ''; if (set(slot, it + (k.item === 'triple' ? k.count : ''))) { slot.firstChild.textContent = k.roll > 0 ? ROLL[Math.floor(clock * 14) % ROLL.length] : it ? NAMES[it] : ''; slot.dataset.n = k.item === 'triple' && k.count > 1 ? k.count : ''; slot.classList.toggle('full', !!k.item); }
-      const by = racers[k.by]?.name, m = k.done !== null ? `Arrivé ${k.rank}${k.rank === 1 ? 'er' : 'e'} !` : k.away ? 'Téléphone déconnecté : un robot conduit' : k.spin ? (by ? `${by} t’a eu !` : 'Aïe !') : k.star ? 'INVINCIBLE !' : k.slow ? (by ? `Ralenti par ${by}` : 'Ralenti…') : race.missiles.some(o => o.foe === k.i) ? 'Un bouchon te poursuit !' : '';
+      const by = racers[k.by]?.name, m = k.done !== null ? `Arrivé ${k.rank}${k.rank === 1 ? 'er' : 'e'} !` : k.away ? 'Téléphone déconnecté : un robot conduit' : k.spin ? (by ? `${by} t’a eu !` : 'Aïe !') : k.star ? 'INVINCIBLE !' : k.slow ? (by ? `Ralenti par ${by}` : 'Ralenti…') : race.missiles.some(o => o.foe === k.i) ? 'Un bouchon te poursuit !' : danger(k);
       if (set(msg, m)) msg.textContent = m;
       const dr = c.querySelector('.drift'), hot = k.slide && k.pts > 2, dv = hot ? `+${Math.round(k.pts)}` : v.flash && clock < v.flash.t ? v.flash.v : ''; if (set(dr, dv)) dr.textContent = dv; dr.classList.toggle('hot', hot); dr.dataset.n = Math.floor(k.charge); dr.classList.toggle('bad', !hot && v.flash?.bad === true); const sty = c.querySelector('.style'); if (set(sty, k.style)) sty.textContent = k.style ? `Dérapage ${k.style}` : ''; c.classList.toggle('done', k.done !== null);
     });
     if (order) { const list = race.ranking(), sig = list.map(k => k.i + (k.done !== null ? 'f' : '')).join(); if (set(order, sig)) order.innerHTML = list.map((k, i) => `<li class="${k.bot ? '' : 'me'}"><b>${i + 1}</b>${face(racers[k.i].look)}<span>${esc(racers[k.i].name)}</span>${k.done !== null ? '🏁' : ''}</li>`).join(''); }
-    wrap.classList.toggle('intro', race.t < -3.6);
+    wrap.classList.toggle('intro', race.t < -LOOP);
     const c = race.t < 0 ? Math.ceil(-race.t) : race.t < 1 ? 0 : -1;
-    if (c !== count) { count = c; call.textContent = c > 0 && c <= 3 ? c : c === 0 ? 'Partez !' : ''; if (c >= 0 && c <= 3) { call.classList.remove('pop'); void call.offsetWidth; call.classList.add('pop'); on.sound({ type: c ? 'beep' : 'go' }); } }
+    if (c !== count) { count = c; call.textContent = c > 0 && c <= 5 ? c : c === 0 ? 'Partez !' : ''; if (c >= 0 && c <= 5) { call.classList.remove('pop'); void call.offsetWidth; call.classList.add('pop'); on.sound({ type: c ? 'beep' : 'go' }); } }
   }
   // Ce que doivent savoir les manettes, envoyé seulement quand ça change
   function tell(now) {
@@ -219,7 +244,12 @@ export function openRace(root, { racers, items, on }) {
     if (now > hudAt) { hudAt = now + 50; hud(); tell(now); }
     on.engine?.(race.t < -3.6 ? [] : people);
     // Si le PC peine, on baisse un peu la finesse de l'image plutôt que la fluidité.
-    if (++seenFrames > 50 && !document.hidden && real < 0.25) { slow = clamp(slow + (real > 0.0215 ? 1 : -0.6), 0, 60); if (slow >= 45 && quality < LEVELS.length - 1) { quality++; slow = 0; } }
+    if (++seenFrames > 30 && !document.hidden && real < 0.25) {
+      slow = clamp(slow + (real > 0.024 ? 1 : -0.7), 0, 32);
+      stable = real < 0.019 ? stable + real : Math.max(0, stable - 0.12);
+      if (slow >= 22 && quality < LEVELS.length - 1) { quality++; stable = slow = 0; }
+      else if (quality && stable > 9) { quality--; stable = slow = 0; }
+    }
     if (race.over && !ended) { ended = true; on.end(race.results()); }
   }
   raf = requestAnimationFrame(t => { last = t; frame(t); });

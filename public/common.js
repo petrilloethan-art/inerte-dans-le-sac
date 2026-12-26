@@ -16,7 +16,7 @@ const RULES = {
   fruit: ['Fruits tranchés', 'Glisse ton doigt sur les fruits. Trois bombes et c’est fini.'],
   rocket: ['Fusée', 'Touche l’écran pour monter et passe entre les obstacles.'],
   stack: ['La tour', 'Touche l’écran pour poser chaque bloc bien au-dessus du précédent.'],
-  simon: ['Mémoire', 'Regarde la suite de couleurs, puis répète-la.'],
+  simon: ['Mémoire', 'Mémorise les couleurs. Quand la série s’arrête, rejoue-la dans le même ordre.'],
   mole: ['Tape-taupe', 'Tape les taupes. Surtout pas les chats !'],
   stroop: ['Couleurs piégées', 'Choisis la couleur du texte, pas le mot écrit.'],
   calc: ['Calcul éclair', 'Enchaîne le plus de calculs justes possible.'],
@@ -38,7 +38,7 @@ const RULES = {
   jump: ['Saute-nuages', 'Glisse pour te diriger et grimpe le plus haut possible.'],
   pairs: ['Paires', 'Retourne deux cartes, retrouve les jumelles.'],
   bouncer: ['Le videur', 'Lis la règle. Glisse à droite pour faire entrer, à gauche pour virer.'],
-  hoops: ['Basket', 'Lance la balle vers le panier d’un coup de doigt.'],
+  hoops: ['Basket', 'Glisse vers le haut pour viser. Relâche pour tirer.'],
   sumo: ['Sumo', 'Charge les autres hors du ring, qui rétrécit. Plus on prend de coups, plus on vole loin !', 'Charger'],
   light: ['Feu rouge, feu vert', 'Vert : avance. Orange : lâche le joystick pour freiner. Rouge : si tu bouges encore, tu perds une vie. Le bouton sprinte, mais on freine plus tard.', 'Sprint'],
   tron: ['Tron', 'Ne touche aucune traînée. Enferme les autres. Trois manches. Le bouton accélère.', 'Turbo'],
@@ -154,18 +154,42 @@ function playEmote(el, id, side = 1, [x, y] = [0, 0]) {
   el.emote = setTimeout(() => { el.className = el.className.replace(/ ?\bem(-\w+)?\b/g, ''); el.querySelectorAll('.prop').forEach(p => p.remove()); }, id === 'aie' ? 1100 : id === 'inerte' ? 3600 : 2500);
 }
 
-// ---------- Un seul jeu ----------
+// ---------- Où ça se joue, et sur quelle map ----------
+const ARENA_ORDER = ['kart', 'sumo', 'light', 'tron', 'heli', 'hill', 'zombie', 'derby', 'fall', 'ice', 'lava', 'foot', 'snakes', 'archer']; // ordre des images dans maps.webp
+const PLACES = { tv: ['📺', 'Joue sur la TV'], tel: ['📱', 'Joue sur ton téléphone'], reel: ['🗣️', 'Joue en vrai, devant tout le monde'] };
+const placeOf = r => (ARENA_ORDER.includes(r.type) || ['pong', 'four'].includes(r.game) ? 'tv' : ['dare', 'seven', 'curse', 'mime', 'spy'].includes(r.type) ? 'reel' : 'tel');
+const placeTag = r => { const p = placeOf(r); return `<p class="where sur-${p}"><i>${PLACES[p][0]}</i>${PLACES[p][1]}</p>`; };
+const mapPic = (game, map) => `<span class="mappic" style="background-position:${map * 100}% ${ARENA_ORDER.indexOf(game) / (ARENA_ORDER.length - 1) * 100}%"></span>`;
+const mapName = (catalog, r) => catalog?.minis.find(m => m.id === r.type)?.maps?.[r.map || 0]?.[0] || '';
+const spotTag = id => { const p = placeOf({ type: id, game: id }); return `<em class="on-${p}">${PLACES[p][0]} ${{ tv: 'TV', tel: 'Téléphone', reel: 'En vrai' }[p]}</em>`; };
+
+// Les cinq dernières secondes avant le départ, en grand
+function countIn(ms, each) {
+  const end = performance.now() + ms; let was = 0; clearInterval(clock); if (!ms) return;
+  const tick = () => { const el = $('#left'), n = Math.ceil((end - performance.now()) / 1000); if (!el) return clearInterval(clock); if (n === was) return; was = n; el.textContent = n > 0 && n <= 5 ? n : ''; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); if (n > 0 && n <= 5) each(n); };
+  clock = setInterval(tick, 100); tick();
+}
+
+// ---------- Jeu libre ----------
 function mountQuick(el, o) {
-  const q = { bots: 3, level: 1, depart: 1500, weis: true, ...(store.get('quick') || {}) }, alone = o.humans < 2, scroll = el.querySelector('.setup-body')?.scrollTop || 0;
-  const grid = list => `<div class="cards">${list.map(g => `<button type="button" class="card go" data-g="${g.id}"><i>${g.icon}</i><b>${esc(g.name)}</b><small>${esc(g.desc)}</small></button>`).join('')}</div>`;
+  const q = { bots: 3, level: 1, depart: 1500, weis: true, ...(store.get('quick') || {}) }, alone = o.humans < 2, scroll = el.dataset.at || el.querySelector('.setup-body')?.scrollTop || 0, play = (g, map) => o.onPlay({ t: 'quick', game: g, map, bots: q.bots, level: q.level, goal: q.depart, weis: q.weis });
+  const chosen = o.catalog.minis.find(m => m.maps && m.id === el.dataset.pick);
+  if (chosen) { // le jeu est choisi : reste la map
+    el.innerHTML = `<div class="setup-head"><h2>${esc(chosen.name)}</h2><button type="button" class="ghost" data-act="back">Retour</button></div><div class="setup-body"><section><h3>Choisis la map</h3><div class="mapcards">${chosen.maps.map(([n, d], i) => `<button type="button" data-map="${i}">${mapPic(chosen.id, i)}<b>${esc(n)}</b><small>${esc(d)}</small></button>`).join('')}</div><button type="button" class="ghost" data-map="-1">🎲 Au hasard</button></section></div>`;
+    el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.map) { const g = chosen.id; delete el.dataset.pick; delete el.dataset.at; return play(g, +b.dataset.map); } if (b.dataset.act) { delete el.dataset.pick; mountQuick(el, o); delete el.dataset.at; } };
+    return;
+  }
+  const grid = list => `<div class="cards">${list.map(g => `<button type="button" class="card go" data-g="${g.id}"><i>${g.icon}</i><b>${esc(g.name)}</b><small>${esc(g.desc)}</small>${spotTag(g.id)}</button>`).join('')}</div>`;
   const robots = `<section><h3>Combien de robots ?</h3><div class="step-in"><button type="button" data-n="-1" aria-label="Moins" ${q.bots <= 1 ? 'disabled' : ''}>−</button><output>${q.bots}</output><button type="button" data-n="1" aria-label="Plus" ${q.bots >= 9 ? 'disabled' : ''}>+</button></div></section>
     <section><h3>Leur niveau</h3><div class="seg">${['Facile', 'Moyen', 'Fort'].map((n, i) => `<button type="button" data-l="${i}" aria-pressed="${q.level === i}"><b>${n}</b></button>`).join('')}</div></section>`;
-  el.innerHTML = `<div class="setup-head"><h2>Un seul jeu</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
+  el.innerHTML = `<div class="setup-head"><h2>Jeu libre</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">${o.humans ? alone ? `<div class="solo">${robots}</div>` : `<p class="hint">Vous êtes ${o.humans} : vous jouez entre vous, sans robots.</p>` : '<p class="hint">Rejoins d’abord la partie avec ton téléphone.</p>'}
       ${o.humans > 1 ? `<section><h3>À vous de créer</h3>${grid(o.catalog.cats.filter(c => c.make).map(c => ({ ...c, desc: { dessin: 'Dessine sur ton téléphone', punch: 'À partir de 3 joueurs', mime: 'Fais deviner sans parler' }[c.id] })))}</section>` : ''}
       <section class="cartes"><h3>Jeu de cartes</h3><div class="seg">${[[0, 'Une donne', '3 minutes'], [500, '500 points', '15 minutes'], [1000, '1000 points', '30 minutes'], [1500, '1500 points', '45 minutes']].map(([v, n, d]) => `<button type="button" data-goal="${v}" aria-pressed="${q.depart === v}"><b>${n}</b><small>${d}</small></button>`).join('')}</div><div class="seg">${[[1, 'Avec annonces'], [0, 'Sans annonces']].map(([v, n]) => `<button type="button" data-weis="${v}" aria-pressed="${+q.weis === v}"><b>${n}</b></button>`).join('')}</div>${grid(o.catalog.minis.filter(m => m.cards))}${o.humans > 0 && o.humans < 4 ? `<p class="hint">${o.humans === 3 ? 'Un robot prend la chaise vide.' : 'Des robots prennent les chaises vides.'}</p>` : ''}</section>
       <section><h3>Tous ensemble sur la TV</h3>${grid(o.catalog.minis.filter(m => m.arena))}</section>
       <section><h3>Autres jeux</h3>${grid(o.catalog.minis.filter(m => !m.arena && !m.cards))}</section>
+      ${!alone ? `<section><h3>Questions à la carte · 3 à 5 manches</h3>${grid(o.catalog.cats.filter(c => !c.make).map(c => ({ ...c, id: 'cat/' + c.id, desc: c.count + ' cartes' })))}</section>
+      <section><h3>Caliente · niveau fixe</h3>${grid(SPICY.slice(1).map(([name,desc],i) => ({id:'hot'+(i+1),name,desc,icon:['🌶️','🔥','😈','🍑'][i]})))}</section>` : ''}
       <section><h3>Duels</h3>${alone ? '<p class="hint">Tu affrontes un robot. Les autres parient.</p>' : ''}${grid(o.catalog.duels)}</section></div>`;
   el.querySelector('.setup-body').scrollTop = scroll;
   if (!o.humans) el.querySelectorAll('.go').forEach(b => { b.disabled = true; });
@@ -173,35 +197,46 @@ function mountQuick(el, o) {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.act) return o.onClose();
-    if (d.g) return o.onPlay({ t: 'quick', game: d.g, bots: q.bots, level: q.level, goal: q.depart, weis: q.weis });
+    if (/^hot[1-4]$/.test(d.g) && !confirm('Questions intimes entre adultes d’accord. On lance ce niveau ?')) return;
+    if (d.g) { if (!o.catalog.minis.find(m => m.id === d.g)?.maps) return play(d.g); el.dataset.pick = d.g; el.dataset.at = el.querySelector('.setup-body').scrollTop; return mountQuick(el, o); }
     if (d.n) q.bots = Math.min(9, Math.max(1, q.bots + +d.n)); else if (d.l) q.level = +d.l; else if (d.goal) q.depart = +d.goal; else if (d.weis) q.weis = d.weis === '1'; else return;
     store.set('quick', q); mountQuick(el, o);
   };
 }
 
 // ---------- Menu du meneur (identique sur la TV et sur son téléphone) ----------
-const SPICY = [['Aucun', 'Tout public'], ['Coquin', 'Flirt et relations'], ['Chaud', 'Vie intime'], ['Très cru', 'Sans filtre'], ['CUCU', 'Le pire du pire']];
+const SPICY = [['Aucun', 'Sans paquet caliente'], ['Coquin', 'Flirt et relations'], ['Chaud', 'Vie intime'], ['Très cru', 'Sans filtre'], ['CUCU', 'La sélection du patron']];
 function mountSetup(el, o) {
   const s = o.settings, on = (list, id) => list.includes(id), scroll = el.querySelector('.setup-body')?.scrollTop || 0;
   const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(([v, n, d]) => `<button type="button" data-v='${JSON.stringify(v)}' aria-pressed="${s[key] === v}"><b>${n}</b>${d ? `<small>${d}</small>` : ''}</button>`).join('')}</div>`;
-  const grid = (key, items) => `<div class="cards" data-list="${key}">${items.map(i => `<button type="button" class="card" data-id="${i.id}" aria-pressed="${on(s[key], i.id)}"><i>${i.icon}</i><b>${esc(i.name)}</b><small>${i.desc ? esc(i.desc) : `${i.count} questions`}</small></button>`).join('')}</div>`;
+  const grid = (key, items) => `<div class="cards" data-list="${key}">${items.map(i => `<button type="button" class="card" data-id="${i.id}" aria-pressed="${on(s[key], i.id)}"><i>${i.icon}</i><b>${esc(i.name)}</b><small>${i.desc ? esc(i.desc) : `${i.count} questions`}</small>${key === 'cats' ? '' : spotTag(i.id)}</button>`).join('')}</div>`;
   const head = (t, key, items) => `<header><h3>${t}</h3><button type="button" class="link" data-all="${key}" data-ids="${items.map(i => i.id).join()}">${items.every(i => on(s[key], i.id)) ? 'Tout retirer' : 'Tout choisir'}</button></header>`;
-  el.innerHTML = `<div class="setup-head"><h2>Prépare la partie</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
+  el.innerHTML = `<div class="setup-head"><h2>Tournoi</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">
+      <section class="formats"><h3>Réveillon · 5 à 7 joueurs</h3><div class="seg">
+        <button type="button" data-night="36"><b>La grande tournée</b><small>36 manches · ≈ 1 h</small></button>
+        <button type="button" data-night="12"><b>La prolongation</b><small>12 manches · ≈ 20 min</small></button>
+      </div><p class="hint">Jeux, duels et dossiers. Le niveau monte jusqu’à Chaud. Choisis CUCU ci-dessous pour le dernier acte.</p></section>
       <section><h3>Au programme</h3>${seg('mix', [['mix', 'Mélange', 'Jeux et questions'], ['minis', 'Jeux', 'Mini-jeux et duels'], ['questions', 'Questions', 'Uniquement']])}</section>
       ${o.humans === 1 ? `<section class="two"><div><h3>Robots</h3><div class="step-in"><button type="button" data-bots="-1" aria-label="Moins de robots" ${s.bots <= 0 ? 'disabled' : ''}>−</button><output>${s.bots}</output><button type="button" data-bots="1" aria-label="Plus de robots" ${s.bots >= 9 ? 'disabled' : ''}>+</button></div></div><div><h3>Leur niveau</h3>${seg('level', [[0, 'Facile'], [1, 'Moyen'], [2, 'Fort']])}</div></section>` : ''}
-      ${s.mix === 'questions' ? '' : `<section>${head('Jeu de cartes', 'minis', o.catalog.minis.filter(m => m.cards))}${grid('minis', o.catalog.minis.filter(m => m.cards))}</section><section>${head('Tous ensemble sur la TV', 'minis', o.catalog.minis.filter(m => m.arena))}${grid('minis', o.catalog.minis.filter(m => m.arena))}</section><section>${head('Mini-jeux', 'minis', o.catalog.minis.filter(m => !m.arena && !m.cards))}${grid('minis', o.catalog.minis.filter(m => !m.arena && !m.cards))}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
+      ${s.mix === 'questions' ? '' : `<section>${head('Jeu de cartes', 'minis', o.catalog.minis.filter(m => m.cards))}${grid('minis', o.catalog.minis.filter(m => m.cards))}</section><section>${head('Tous ensemble sur la TV, map au hasard', 'minis', o.catalog.minis.filter(m => m.arena))}${grid('minis', o.catalog.minis.filter(m => m.arena))}</section><section>${head('Mini-jeux', 'minis', o.catalog.minis.filter(m => !m.arena && !m.cards))}${grid('minis', o.catalog.minis.filter(m => !m.arena && !m.cards))}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
       ${s.mix === 'minis' ? '' : `${s.mix === 'mix' && !s.cats.length && !s.spicy && !o.custom ? '<p class="hint">Aucune question choisie : il n’y aura que des jeux.</p>' : ''}<section>${head('À vous de créer', 'cats', o.catalog.cats.filter(c => c.make))}${grid('cats', o.catalog.cats.filter(c => c.make))}</section><section>${head('Questions', 'cats', o.catalog.cats.filter(c => !c.make))}${grid('cats', o.catalog.cats.filter(c => !c.make))}${o.onEdit ? `<button type="button" class="ghost" data-act="edit">✏️ Mes questions (${o.custom})</button>` : ''}</section>
-      <section><h3>Questions pimentées</h3>${seg('spicy', SPICY.map(([n, d], i) => [i, (i === 4 ? '🍑 ' : i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
+      <section><h3>Questions pimentées</h3>${seg('progressive', [[false,'Mélangé','Dès le début'],[true,'En trois actes','Plafond au dernier tiers']])}${seg('spicy', SPICY.map(([n, d], i) => [i, (i === 4 ? '🍑 ' : i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
       <section><h3>Mode à boire</h3>${seg('drink', [[true, '🍺 Avec', 'La minorité boit, la roue fait le reste'], [false, 'Sans', 'Juste des points']])}</section>
       <section class="two"><div><h3>Nombre d’épreuves</h3><div class="step-in"><button type="button" data-step="-3" aria-label="Moins">−</button><output>${s.count}</output><button type="button" data-step="3" aria-label="Plus">+</button></div></div>
         <div><h3>Rythme</h3>${seg('auto', [[false, 'Manuel', 'Le meneur avance'], [true, 'Auto', 'Tout s’enchaîne']])}</div></section>
     </div>
-    <div class="setup-foot"><button type="button" class="main" data-act="start" ${o.players ? '' : 'disabled'}>${o.players ? 'Lancer la partie' : 'En attente de joueurs'}</button></div>`;
+    <div class="setup-foot"><button type="button" class="main" data-act="start" ${o.players ? '' : 'disabled'}>${o.players ? 'Lancer le tournoi' : 'En attente de joueurs'}</button></div>`;
   el.querySelector('.setup-body').scrollTop = scroll;
   el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     const list = b.closest('[data-list]')?.dataset.list, key = b.closest('[data-key]')?.dataset.key;
+    if (b.dataset.night) {
+      if (!confirm('Activer les questions intimes entre adultes d’accord ?')) return;
+      return o.onChange({count:Number(b.dataset.night), mix:'mix', auto:true, progressive:true, spicy:2,
+        cats:['nouvelan','imposteur','combien','auteur','punch','bluff','dessin','mime','sept'],
+        minis:o.catalog.minis.filter(m=>!m.cards).map(m=>m.id), duels:o.catalog.duels.map(d=>d.id)});
+    }
     if (list) o.onChange({ [list]: on(s[list], b.dataset.id) ? s[list].filter(x => x !== b.dataset.id) : [...s[list], b.dataset.id] });
     else if (key) {
       const v = JSON.parse(b.dataset.v);

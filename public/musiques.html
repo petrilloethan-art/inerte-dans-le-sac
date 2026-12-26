@@ -14,8 +14,8 @@ footer { position: fixed; inset: auto 0 0; background: #172023f2; border-top: 1p
 </style>
 </head>
 <body>
-<h1>Toutes les musiques</h1>
-<p>Touche un morceau pour l’écouter.</p>
+<h1>Nuit du Sud</h1>
+<p>64 instrumentaux · Essaie Salon, Karts et Victoire. Touche à nouveau le titre pour arrêter.</p>
 <main></main>
 <footer><b>Rien en cours</b><label>Volume <input type="range" min="0" max="100" value="60"></label><button id="stop">Stop</button></footer>
 <script src="/look.js"></script>
@@ -23,12 +23,12 @@ footer { position: fixed; inset: auto 0 0; background: #172023f2; border-top: 1p
 <script src="/music.js"></script>
 <script>
 const M = Music, ici = document.querySelector('footer b'), vol = document.querySelector('input'); let ctx, lecteur;
-const GENRE = { house: 'house', polka: 'polka', cirque: 'cirque', valse: 'valse', gigue: 'gigue irlandaise', swing: 'jazz de carnotzet', noir: 'jazz de détective', electroswing: 'electro swing', techno: 'techno', gabber: 'hardcore', chip: 'vieille console', minimal: 'vieille console, épuré', western: 'western', bluegrass: 'bluegrass', samba: 'samba', chacha: 'cha-cha', tango: 'tango', bossa: 'bossa nova', reggae: 'reggae', tropical: 'tropical', oriental: 'oriental', medieval: 'médiéval', taiko: 'tambours japonais', rock: 'rock', stade: 'hymne de stade', epique: 'film d’action', fanfare: 'fanfare', roulement: 'roulement de tambour', horreur: 'horreur', gothique: 'orgue gothique', suspense: 'suspense', horloge: 'mécanique', tictac: 'compte à rebours', furtif: 'pas de loup', cristal: 'glacé', bulles: 'planant', nuages: 'aérien', ukulele: 'ukulélé', synthwave: 'années 80', electro: 'electro', disco: 'disco', funk: 'funk', hiphop: 'hip-hop', boombap: 'rap à l’ancienne', trap: 'trap', lofi: 'lo-fi', dnb: 'drum and bass', ragtime: 'film muet', balade: 'arcade marseillaise', nuit: 'arcade, de nuit', fusee: 'arcade rapide', montee: 'montée', pluie: 'triste' };
+const GENRE = { nuit:'Nuit · tempo doux', virage:'Virage · club', port:'Port · rap mélodique', soleil:'Soleil · percussions', marseille: 'arcade marseillaise', planete: 'rap d’arcade', dembow: 'été, dembow', eurodance: 'eurodance', jersey: 'jersey club', console: 'vieille console', acide: 'électro', rai: 'raï d’arcade', trap: 'trap', hard: 'gros son', house: 'house', montee: 'montée', larme: 'triste' };
 const NOM = { lobby: 'Salon', scores: 'Classement', sante: 'On boit', roue: 'La roue', podium: 'Podium', victoire: 'Victoire', honte: 'Le dernier', generique: 'Fin de la partie' };
 const DUELS = ['rps', 'tug', 'cowboy', 'penalty', 'four', 'pong'], ARENES = ['sumo', 'light', 'tron', 'heli', 'hill', 'zombie', 'derby', 'fall', 'ice', 'lava', 'foot', 'snakes', 'archer', 'kart', 'jass'], QUESTIONS = ['quiz', 'estimate', 'vote', 'never', 'dilemma', 'count', 'bluff', 'author', 'spy', 'dare', 'seven', 'curse', 'draw', 'punch', 'mime'];
 const nom = n => NOM[n] || (DUELS.includes(n) ? DUEL[n === 'cowboy' ? 'draw' : n][0] : RULES[n]?.[0]) || n;
 const groupes = [['La soirée', Object.keys(NOM)], ['Karts, arènes et jass', ARENES], ['Mini-jeux', M.names.filter(n => !NOM[n] && ![...ARENES, ...DUELS, ...QUESTIONS].includes(n))], ['Duels', DUELS], ['Questions', QUESTIONS]];
-document.querySelector('main').innerHTML = groupes.map(([t, l]) => '<h2>' + t + '</h2><div class="g">' + l.map(n => '<button data-n="' + n + '"><b>' + esc(nom(n)) + '</b><small>' + esc(GENRE[M.info(n).style] || '') + '</small></button>').join('') + '</div>').join('');
+document.querySelector('main').innerHTML = groupes.map(([t, l]) => '<h2>' + t + '</h2><div class="g">' + l.map(n => '<button data-n="' + n + '"><b>' + esc(nom(n)) + '</b><small>' + esc(GENRE[M.info(n).style]) + ', ' + M.info(n).bpm + ' bpm' + '</small></button>').join('') + '</div>').join('');
 const arrete = () => { lecteur?.stop(); document.querySelectorAll('.on').forEach(b => b.classList.remove('on')); ici.textContent = 'Rien en cours'; };
 document.querySelector('main').onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('on')) return arrete(); arrete(); ctx ||= new AudioContext(); await ctx.resume(); lecteur ||= M.create(ctx); lecteur.volume(vol.value / 100 * 0.7); lecteur.play(b.dataset.n); b.classList.add('on'); ici.textContent = nom(b.dataset.n); };
 vol.oninput = () => lecteur?.volume(vol.value / 100 * 0.7); document.querySelector('#stop').onclick = arrete;

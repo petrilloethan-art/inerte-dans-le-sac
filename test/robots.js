@@ -10,10 +10,10 @@ const until = async (f, what, ms = 40000) => { const end = Date.now() + ms; whil
   const run = async games => {
     const tv = client({ t: 'tv', key: Math.random().toString(36).repeat(3).slice(0, 32) }); await until(() => tv.last.welcome, 'TV');
     const code = tv.last.welcome.code, me = client({ t: 'join', code, name: 'Solo' }); await until(() => me.last.state, 'joueur');
-    for (const [game, bots, level] of games) {
-      me.send({ t: 'quick', game, bots, level });
+    for (const [i, [game, bots, level]] of games.entries()) {
+      const map = [1, 0, -1][i % 3]; me.send({ t: 'quick', game, bots, level, map });
       await until(() => tv.last.state.phase === 'reveal', game);
-      const s = tv.last.state, rows = s.result.rows; assert.equal(s.players.length, bots + 1, game + ' : nombre de robots');
+      const s = tv.last.state, rows = s.result.rows; if (tv.screen.seen.maps.has(game + 0) || tv.screen.seen.maps.has(game + 1)) { if (map >= 0) assert.equal(s.round.map, map, game + ' : la map choisie'); assert.equal(s.quick.map, map); } else assert.equal(s.round.map, undefined); assert.equal(s.players.length, bots + 1, game + ' : nombre de robots');
       const names = Object.fromEntries(s.players.map(p => [p.id, p.name])), robots = rows.filter(r => names[r.id].startsWith('🤖'));
       if (s.round.type === 'duel') { assert(robots.some(r => r.fighter), 'un robot se bat'); assert.equal(robots.length, bots, 'les autres parient'); assert(rows.filter(r => r.bet).every(r => r.pts < 300), 'duellistes devant'); }
       else assert.equal(robots.length, bots, game + ' : tous les robots ont joué');

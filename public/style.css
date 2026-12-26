@@ -303,7 +303,7 @@ body[data-signal]:not([data-signal=""])::before { display: none; }
 .cells p { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font: 600 calc(var(--u) * 2.7)/1.1 'Barlow Condensed', sans-serif; color: var(--paper); text-shadow: 0 2px 10px #000a, 0 0 3px #000; padding: 0 4%; } .cells .done p { font-size: calc(var(--u) * 5); }
 .race3d .order { position: absolute; left: 1.6vw; top: 12.5vw; display: grid; gap: .25vw; font-size: 1.1vw; } .order li { display: flex; align-items: center; gap: .5em; background: #1c2528a6; border-radius: 6px; padding: .12em .7em; font-weight: 600; } .order li.me { background: #dcaa56e6; color: var(--night); } .order .av { width: 1.7em; height: 1.7em; } .order b { width: 1.1em; text-align: right; }
 .race3d .call { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 15vw; line-height: 1; color: var(--paper); text-shadow: 0 .04em .2em #0009; pointer-events: none; } .race3d .call.pop { animation: call .8s cubic-bezier(.2, 1.4, .4, 1) both; } @keyframes call { from { scale: 1.8; opacity: 0; } }
-.race3d .title { position: absolute; left: 0; right: 0; bottom: 9%; text-align: center; opacity: 0; transition: opacity .4s; text-shadow: 0 2px 14px #000a; } .race3d .title h1 { font-size: 6vw; } .race3d .title p { font-size: 1.8vw; color: var(--paper); } .race3d.intro .title { opacity: 1; } .race3d.intro .cells, .race3d.intro .order { opacity: 0; }
+.race3d .title { position: absolute; left: 0; right: 0; top: 4%; text-align: center; opacity: 0; transition: opacity .4s; text-shadow: 0 2px 14px #000a; } .race3d .title h1 { font-size: 5vw; } .race3d .title p { font-size: 1.8vw; color: var(--paper); } .race3d .title { width: max-content; margin: 0 auto; padding: .3em 2em .6em; border-radius: 1.2em; background: #10181cb8; } .race3d.intro .title { opacity: 1; } .race3d.intro .cells, .race3d.intro .order { opacity: 0; }
 .race3d.flat .n1 canvas, .race3d.flat .cells canvas { inset: 12% 10%; width: 80%; margin: auto; }
 .starters { display: flex; justify-content: center; gap: 2.5em; text-align: center; } .starters .av { height: 38vh; margin: auto; } .starters strong { display: block; font: 600 2em 'Barlow Condensed', sans-serif; } .starters.many { flex-wrap: wrap; gap: .8em 2em; } .starters.many .av { height: 22vh; } .starters.many strong { font-size: 1.4em; }
 /* Manette */
@@ -456,3 +456,52 @@ body[data-signal]:not([data-signal=""])::before { display: none; }
 /* Vérité ou action : la consigne en grand sur le téléphone */
 .phone .defi { margin: 24px 0; padding: 28px 20px; background: #1c2528e8; border-radius: 16px; border-top: 6px solid var(--a); flex: none; margin-block: auto; } .phone .defi.v { border-color: var(--d); } .phone .defi p { font: 600 1.4rem 'Barlow Condensed', sans-serif; color: var(--a); } .phone .defi.v p { color: var(--d); } .phone .defi h1 { font-size: 2.1rem; line-height: 1.18; }
 .phone .defi small { font-size: 1.05rem; font-weight: 600; color: var(--soft); }
+
+/* Avant le départ : la map entière, son nom et le compte à rebours */
+.mapname { position: absolute; left: 50%; top: .5vh; transform: translateX(-50%); display: flex; align-items: center; gap: .9em; padding: .3em 1.2em; border-radius: 1em; background: #10181ce0; color: var(--paper); white-space: nowrap; font-size: clamp(14px, 1.45vw, 28px); opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 2; } .mapname b { font: 600 1.9em/1.15 'Barlow Condensed', sans-serif; } .mapname i { font-style: normal; } .depart .mapname { opacity: 1; } .arena3d.depart > header { opacity: 0; } .depart .call { font-size: 10vw !important; }
+
+/* Où ça se joue : 📺 sur la TV, 📱 sur le téléphone, 🗣️ en vrai */
+.where { display: inline-flex; align-items: center; gap: .5em; padding: .35em 1em; border-radius: 99px; background: #17222699; border: 2px solid #90b6c5; color: var(--paper); font-weight: 600; justify-self: center; align-self: center; flex: none; } .mapshow .where { position: absolute; top: .7em; left: .7em; margin: 0; background: #10181cd9; } .where i { font-style: normal; font-size: 1.3em; } .where.sur-tel { border-color: var(--gold); } .where.sur-reel { border-color: #cf7a68; }
+.card em { grid-column: 1 / -1; justify-self: start; margin-top: .45em; padding: .12em .6em; border-radius: 99px; font-style: normal; font-size: .78em; font-weight: 600; background: #90b6c533; color: #cfe3ec; } .card em.on-tel { background: #dcaa5633; color: #f0d6a4; }
+.depart5 { display: block; min-height: 1em; font: 600 5em/1 'Barlow Condensed', sans-serif; color: var(--gold); } .depart5.pop { animation: call .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+/* Les maps : images prises dans le jeu, deux par ligne */
+.mappic { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; background: #1a2428 url(/maps.webp) 0 0 / 200% 1400%; }
+.mapcards { display: grid; grid-template-columns: 1fr 1fr; gap: 1em; margin-bottom: 1em; } .mapcards button { display: grid; gap: .3em; padding: .6em; text-align: left; background: #222d31; border: 1px solid var(--line); border-radius: 14px; transition: border-color .12s, transform .12s; } .mapcards button:hover { border-color: var(--gold); } .mapcards button:active { transform: scale(.98); } .mapcards b { font-size: 1.25em; } .mapcards small { color: var(--soft); } .phone .mapcards { grid-template-columns: 1fr; }
+.mapshow + .starters .av { height: 17vh; } .mapshow + .starters.many { gap: .4em 1.4em; } .mapshow + .starters.many .av { height: 10vh; } .mapshow + .starters strong { font-size: 1.2em; } .mapshow { position: relative; width: min(44vw, 68vh); flex: none; justify-self: center; margin: 0 auto; } .mapshow b { position: absolute; left: 0; right: 0; bottom: 0; padding: .4em; text-align: center; font-size: 1.2em; background: linear-gradient(transparent, #10181ce8); border-radius: 0 0 10px 10px; }
+
+.setup .formats { border-left:4px solid var(--gold); background:#13292b; padding:1em; }
+.formats .seg button { background:#284345; color:var(--paper); min-height:3.6em; }
+.formats .seg button:hover,.formats .seg button:focus-visible { background:#395653; }
+.setup .formats .hint { margin-top:.65em; }
+.setup .setup-head { background:#122729; border-bottom:1px solid var(--line); }
+
+/* Taille et couleurs des icônes conservées de la bêta. */
+.lobby .room .row {gap:.65em 1em}
+.lobby #mix18 {font-size:.85em}
+.phone .setup .seg {flex-wrap:wrap}
+.phone .setup .seg button {min-width:5.4em;min-height:48px}
+.setup .card b,.setup .card small,.setup .seg b,.setup .seg small {overflow-wrap:anywhere;min-width:0;line-height:1.25}
+.phone .q,.phone .center h1,.phone .answers button,.phone .answers span,.tv .answers span,.tv .rule,.tv .play>h1,.tv .center>h1 {
+  overflow-wrap:anywhere;hyphens:auto;white-space:normal;line-height:1.17;
+}
+.phone .answers {grid-auto-rows:minmax(min-content,1fr)}
+.phone .answers button {height:auto;min-height:54px;line-height:1.25;font-size:clamp(1rem,4.8vw,1.2rem)}
+.phone .q {font-size:clamp(1.08rem,5.1vw,1.35rem);line-height:1.32}
+.phone .me>span {min-width:0;overflow-wrap:anywhere}
+.phone .me>b {flex:none}
+.phone:has(.mini) {overflow:hidden;background:#101823}
+.phone:has(.mini)::before {display:none}
+.tv .center>h1,.tv .play>h1 {max-width:100%;text-wrap:balance}
+.tv .center>.rule,.tv .play>.rule,.phone .q {text-shadow:0 2px 6px #000; color:#fff9ed}
+.tv #app.readable {overflow:auto;justify-content:safe center}
+.tv #app.readable > :is(.center,.play) {justify-content:safe center;min-height:min-content}
+.tv #app.readable .answers>* {line-height:1.2}
+.tv #app.readable.compact {gap:.4em;padding-block:.6em}
+.tv #app.readable.compact > :is(.center,.play) {gap:.5em}
+.tv #app.readable.compact .answers>* {padding:.48em .7em}
+.tv #app.readable.compact .answers {gap:.45em}
+@media(max-height:680px){
+  .phone #app {gap:9px;padding-top:max(9px,env(safe-area-inset-top))}
+  .phone .answers button {padding:10px}
+  .phone .center h1 {font-size:1.85rem}
+}

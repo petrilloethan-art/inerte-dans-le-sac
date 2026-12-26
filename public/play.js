@@ -111,7 +111,7 @@ function render() {
 
   if (s.paused) center('Tous devant la TV !', 'Le compte à rebours est lancé.');
   else if (s.phase === 'lobby') {
-    center('Tu es dans la partie', s.chef ? 'Tu es le meneur : à toi de choisir les jeux.' : 'Regarde la TV, ça démarre bientôt.', `<div class="hero">${body(me.look)}</div><div class="emotes">${EMOTES.map(e => `<button type="button" data-e="${e.id}"><i>${e.icon}</i>${e.name}</button>`).join('')}</div>${s.chef ? '<button class="main" id="prep">Préparer la partie</button><button class="ghost" id="one">Un seul jeu</button>' : ''}<button class="ghost" id="dress">Changer de tenue</button>`);
+    center('Tu es dans la partie', s.chef ? 'Tu es le meneur : à toi de choisir les jeux.' : 'Regarde la TV, ça démarre bientôt.', `<div class="hero">${body(me.look)}</div><div class="emotes">${EMOTES.map(e => `<button type="button" data-e="${e.id}"><i>${e.icon}</i>${e.name}</button>`).join('')}</div>${s.chef ? '<button class="main" id="prep">Tournoi</button><button class="ghost" id="one">Jeu libre</button>' : ''}<button class="ghost" id="dress">Changer de tenue</button>`);
     if (s.chef) { $('#prep').onclick = () => { panel = 'setup'; drawSetup(); }; $('#one').onclick = () => { panel = 'quick'; drawQuick(); }; }
     $('.emotes').onclick = e => { const b = e.target.closest('button'); if (!b) return; net.send({ t: 'emote', e: b.dataset.e }); playEmote($('.hero'), b.dataset.e); buzz(25); };
     $('#dress').onclick = () => { panel = 'look'; profile.look = { ...me.look }; wardrobe(() => { panel = null; key = ''; net.send({ t: 'look', look: profile.look }); render(); }); };
@@ -119,16 +119,16 @@ function render() {
   else if (s.phase === 'intro') {
     if (s.duel) {
       const [name, rule] = DUEL[s.round.game], foe = s.duel.fighters[1 - s.duel.side];
-      if (s.duel.side >= 0) { buzz([100, 60, 100]); center('À toi de te battre !', `Contre ${esc(foe.name)}. ${name} : ${rule}`, `<div class="hero">${body(foe.look)}</div>`); }
+      if (s.duel.side >= 0) { buzz([100, 60, 100]); center('À toi de te battre !', `Contre ${esc(foe.name)}. ${name} : ${rule}`, `${placeTag(s.round)}<div class="hero">${body(foe.look)}</div>`); }
       else center('Duel !', `${esc(s.duel.fighters[0].name)} contre ${esc(s.duel.fighters[1].name)}. Prépare ton pari.`);
     } else {
     const [name, rule] = RULES[s.round.type];
-    if (s.round.type === 'kart' && s.racing) { buzz([100, 60, 100]); center('Tu cours !', 'Regarde la TV. Ton téléphone est la manette : tiens la gauche ou la droite pour tourner, touche l’objet pour le lancer.', `<div class="hero">${body(me.look)}</div>`); }
-    else if (s.round.type === 'jass') { const i = s.grid.findIndex(p => p.id === me.id); if (i >= 0) { buzz([100, 60, 100]); const o = s.grid[(i + 2) % 4]; center(`Tu joues avec ${esc(o.name)}`, `${s.round.goal ? `On part de ${s.round.goal}, les premiers à zéro gagnent.` : 'Une seule donne.'} Contre ${JassUI.pair(s.grid, 1 - (i & 1))}.`, `<div class="hero">${body(o.look)}</div>`); } else center(name, `Cette fois, tu paries. À table : ${s.grid.map(g => esc(g.name)).join(', ')}.`); }
-    else if (s.grid && s.racing) { buzz([100, 60, 100]); center(name, `${rule} Tout se passe sur la TV : pouce gauche pour bouger, pouce droit sur le bouton.`, `<div class="hero">${body(me.look)}</div>`); }
+    if (s.round.type === 'kart' && s.racing) { buzz([100, 60, 100]); center('Tu cours !', 'Regarde la TV. Ton téléphone est la manette : tiens la gauche ou la droite pour tourner, touche l’objet pour le lancer.', `${placeTag(s.round)}<div class="hero">${body(me.look)}</div>`); }
+    else if (s.round.type === 'jass') { const i = s.grid.findIndex(p => p.id === me.id); if (i >= 0) { buzz([100, 60, 100]); const o = s.grid[(i + 2) % 4]; center(`Tu joues avec ${esc(o.name)}`, `${s.round.goal ? `On part de ${s.round.goal}, les premiers à zéro gagnent.` : 'Une seule donne.'} Contre ${JassUI.pair(s.grid, 1 - (i & 1))}.`, `${placeTag(s.round)}<div class="hero">${body(o.look)}</div>`); } else center(name, `Cette fois, tu paries. À table : ${s.grid.map(g => esc(g.name)).join(', ')}.`); }
+    else if (s.grid && s.racing) { buzz([100, 60, 100]); center(name, `${rule} Tout se passe sur la TV : pouce gauche pour bouger, pouce droit sur le bouton.`, `${placeTag(s.round)}<div class="hero">${body(me.look)}</div>`); }
     else if (s.grid) center(name, `Cette fois, tu paries. En piste : ${s.grid.map(g => esc(g.name)).join(', ')}.`);
     else if (s.round.type === 'kart') center('Course de karts', `Cette fois, tu paries. En piste : ${s.grid.map(g => esc(g.name)).join(', ')}.`);
-    else center(name, rule, s.double ? '<p class="double">Dernière épreuve : points doublés</p>' : '');
+    else { center(name, rule, `${placeTag(s.round)}${s.double ? '<p class="double">Dernière épreuve : points doublés</p>' : ''}${placeOf(s.round) === 'tel' ? '<b class="depart5" id="left"></b>' : ''}`); countIn(s.remaining, n => { if (n === 1) buzz(40); }); }
     }
   }
   else if (s.phase === 'bet') renderBet(s, top, center);

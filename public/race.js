@@ -1,9 +1,9 @@
 // La course : conduite, objets, robots. Elle tourne sur l'écran TV, sans aller-retour avec le serveur,
 // donc les karts ne peuvent ni sauter ni se figer. Les téléphones envoient seulement « gauche, droite, objet ».
 (function (root) {
-const C = (typeof module === 'object' ? require('./circuit.js') : root).circuit();
-const DT = 1 / 60, { L, HALF, WALL, LAPS, mod } = C;
-const VMAX = 36, INTRO = 7.5, LIMIT = 240, AFTER_FIRST = 30;
+const { circuit } = typeof module === 'object' ? require('./circuit.js') : root, C = circuit();
+const DT = 1 / 60, { HALF, WALL, LAPS, mod } = C; let L = C.L; // longueur du circuit choisi
+const VMAX = 36, INTRO = 9, LIMIT = 240, AFTER_FIRST = 30;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), toward = (v, to, by) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 const gap = (a, b) => { const d = mod(a - b, L); return d > L / 2 ? d - L : d; }; // écart signé sur la boucle
 
@@ -103,7 +103,7 @@ class Race {
       if (!air) k.v = toward(k.v, want, (want > k.v ? (k.boost || k.magnet || k.star ? 42 : 13 + 14 * (1 - k.v / VMAX)) : k.spin ? 60 : 16) * DT);
       // Volant : progressif, avec une aide qui garde le kart dans le sens de la route
       const ask = k.spin ? 0 : auto ? this.brain(k) : k.dir;
-      k.st = toward(k.st, ask, (ask === 0 || ask * k.st < 0 ? 9 : 5.5) * DT);
+      k.st = toward(k.st, ask, (ask === 0 || ask * k.st < 0 ? 10 : 6) * DT);
       const grip = air ? 0.35 : 1, sdot = k.v * Math.cos(k.psi) / clamp(1 - bend * k.x, 0.6, 1.5);
       k.psi += (k.st * 1.25 * k.turn * grip * Math.min(1, k.v / 14) - (1 - 0.6) * bend * sdot * (air ? 0.4 : 1) - k.psi * (k.spin ? 6 : ask ? 1.25 : 3)) * DT;
       k.psi = clamp(k.psi, -0.62, 0.62);
@@ -185,6 +185,6 @@ class Race {
   }
 }
 // « charge » sert de jauge : on garde la vitesse de charge du véhicule à part.
-const make = (racers, o) => { const r = new Race(racers, o); r.karts.forEach(k => { k.charge0 = PERKS[mod(racers[k.i].look?.ride | 0, PERKS.length)].charge; k.charge = 0; }); return r; };
+const make = (racers, o) => { circuit(o?.map === 1 ? 1 : 0); L = C.L; const r = new Race(racers, o); r.karts.forEach(k => { k.charge0 = PERKS[mod(racers[k.i].look?.ride | 0, PERKS.length)].charge; k.charge = 0; }); return r; };
 root.KartRace = { make, DT, INTRO, VMAX, gap };
 })(typeof module === 'object' ? module.exports : window);

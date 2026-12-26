@@ -13,7 +13,8 @@ function beep(freq, dur = 0.12, type = 'triangle', when = 0, vol = 0.18) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur);
 }
-const tune = (...n) => n.forEach((f, i) => beep(f, 0.22, 'triangle', i * 0.11));
+// Une petite suite de notes façon borne d'arcade : sèche, avec l'octave qui brille derrière
+const tune = (...n) => n.forEach((f, i) => { const last = i === n.length - 1; beep(f, last ? 0.3 : 0.12, 'square', i * 0.08, 0.075); beep(f * 2, last ? 0.34 : 0.08, 'square', i * 0.08 + 0.03, 0.03); beep(f / 2, 0.12, 'triangle', i * 0.08, 0.13); });
 
 // ---------- Connexion ----------
 net = connect(() => {
@@ -45,16 +46,17 @@ const player = id => state.players.find(p => p.id === id) || { name: '?', look: 
 function render() {
   const s = state;
   const k = [s.phase, s.idx, s.go, s.fake, s.paused, s.st?.stage, s.st?.n, s.bar?.no, s.finale?.step].join('|');
-  if (s.phase === 'lobby') return renderLobby();
+  if (s.phase === 'lobby') { resetReading(); return renderLobby(); }
     if (k === key && ['reveal', 'scores', 'drinks', 'end'].includes(s.phase)) return drawStrip();
   if (k === key) { if (s.duel) return drawDuel(); if (s.jass) return JassUI.updateTv(app, s); if (s.phase === 'bet') return drawBets(); if (CREATE[s.st?.stage]) return updateCreative(); return updateDone(); }
-  key = k; pickSong(s);
+  resetReading(); key = k; pickSong(s);
   clearInterval(clock);
   kartView?.stop(); kartView = null;
   document.body.dataset.signal = '';
   if (setupBox.open) setupBox.close();
   ({ intro: renderIntro, bet: renderBet, play: s.duel ? renderDuel : s.jass ? () => JassUI.openTv(app, s) : renderPlay, reveal: renderReveal, drinks: renderDrinks, scores: renderScores, end: renderEnd })[s.phase]();
   renderBar();
+  scheduleReading();
 }
 
 function updateDone() {
@@ -73,7 +75,12 @@ function renderLobby() {
     key = 'lobby'; pickSong(s);
     app.innerHTML = `<div class="lobby"><section class="invite"><img class="sac" src="/logo.svg" alt=""><h1>#inertedanslesac</h1><div class="qr">${join?.svg || ''}</div><p class="link">${address()}</p><p class="code" aria-label="Code de la partie">${esc(s.code)}</p><button class="here" id="here">Jouer sur cet ordinateur</button></section>
       <section class="room"><header><h2 id="count"></h2><p id="lead"></p></header><div class="club"><div class="floor"></div><ul id="crowd"></ul></div>
-      <div class="row"><button class="main" id="prep">Préparer la partie</button><button class="ghost" id="one">Un seul jeu</button><button class="ghost" id="hall">Classement général</button><span id="snd">${soundButton()}</span></div></section></div>`;
+      <div class="row"><button class="main" id="prep">Tournoi</button><button class="ghost" id="one">Jeu libre</button><button class="ghost" id="hall">Classement général</button><button class="ghost" id="mix18" title="Changer de bande-son">${arcadeMix ? "♫ Arcade" : "♫ Nuit du Sud"}</button><span id="snd">${soundButton()}</span></div></section></div>`;
+    $('#mix18').onclick = e => {
+      arcadeMix = !arcadeMix; store.set('arcadeMix',arcadeMix);
+      e.currentTarget.textContent = arcadeMix ? '♫ Arcade' : '♫ Nuit du Sud';
+      jukebox('lobby');
+    };
     $('#hall').onclick = openHall;
     $('#one').onclick = openQuick; $('#here').onclick = playHere;
     $('#prep').onclick = () => { quickOpen = false; setupBox.showModal(); drawSetup(); };
@@ -121,7 +128,7 @@ const setupBox = $('#setup'), who = $('#who');
 // Une manette dans une petite fenêtre, pour jouer sans téléphone
 const playHere = () => window.open(`/jouer?c=${state.code}`, 'manette', 'popup,width=420,height=820');
 let quickOpen = false;
-function openQuick() { quickOpen = true; setupBox.showModal(); drawSetup(); }
+function openQuick() { quickOpen = true; delete setupBox.dataset.pick; setupBox.showModal(); drawSetup(); }
 function drawSetup() {
   if (quickOpen) return mountQuick(setupBox, { catalog, humans: state.humans, onClose: () => setupBox.close(), onPlay: m => net.send(m) });
   mountSetup(setupBox, {
@@ -141,23 +148,23 @@ function renderIntro() {
   const { round: r, idx, total, double } = state, [name, rule] = RULES[r.type];
   if (isArena(r.type)) { setTimeout(async () => { try { await document.fonts.load('700 38px "Barlow"'); (await import('/arena3d.js')).preload(); } catch {} }, 400); return renderGrid('intro'); }
   if (r.type === 'jass') return renderGrid('intro');
-  if (r.type === 'kart') { setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); (await import('/kart3d.js')).preload(); } catch {} }, 500); return renderGrid('intro'); }
-  app.innerHTML = `<div class="center"><p class="step">Épreuve ${idx + 1} sur ${total}</p>${r.q ? `<p class="kind">${name}</p><h1>${esc(r.q)}</h1>` : `<h1 class="huge">${name}</h1>`}<p class="rule">${r.type === 'chrono' ? `Appuie à ${r.target} secondes pile. Le compteur va disparaître.` : rule}</p>${double ? '<p class="double">Dernière épreuve : points doublés</p>' : ''}</div>`;
-  tune(392, 523);
+  if (r.type === 'kart') { setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); (await import('/kart3d.js')).preload(r.map || 0); } catch {} }, 500); return renderGrid('intro'); }
+  app.innerHTML = `<div class="center"><p class="step">Épreuve ${idx + 1} sur ${total}</p>${r.q ? `<p class="kind">${name}</p><h1>${esc(r.q)}</h1>` : `<h1 class="huge">${name}</h1>`}<p class="rule">${r.type === 'chrono' ? `Appuie à ${r.target} secondes pile. Le compteur va disparaître.` : rule}</p>${placeTag(r)}${double ? '<p class="double">Dernière épreuve : points doublés</p>' : ''}<b class="depart5" id="left"></b></div>`;
+  tune(392, 523); countIn(state.remaining, n => beep(n === 1 ? 660 : 440, 0.09, 'square', 0, 0.1));
 }
 
 // ---------- Duels ----------
 const versus = extra => { const [a, b] = state.duel.fighters; return `<div class="versus"><div class="f0">${body(a.look)}<strong>${esc(a.name)}</strong></div><div class="vs">${extra}</div><div class="f1">${body(b.look)}<strong>${esc(b.name)}</strong></div></div>`; };
 function renderVersus() {
   const [name, rule] = DUEL[state.round.game];
-  app.innerHTML = `<div class="play"><h1>${name}</h1>${versus('VS')}<p class="rule">${rule}</p></div>`;
+  app.innerHTML = `<div class="play"><h1>${name}</h1>${versus('VS')}<p class="rule">${rule}</p>${placeTag(state.round)}</div>`;
   tune(196, 262, 330, 392);
 }
 const isArena = t => !!catalog?.minis.find(m => m.id === t)?.arena;
 function renderGrid(phase) {
   const g = state.grid, bet = phase === 'bet', [name, rule] = RULES[state.round.type];
-  if (state.round.type === 'jass') { const from = state.round.goal; app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1>${JassUI.versus(g)}${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${from ? `On part de ${from} points et on descend : les premiers à zéro gagnent.` : 'Une seule donne : la meilleure équipe gagne.'}</p>`}</div>`; return tune(196, 262, 330, 392); }
-  app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1><div class="starters ${g.length > 5 ? 'many' : ''}">${g.map(p => `<div>${body(p.look)}<strong>${esc(p.name)}</strong></div>`).join('')}</div>${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${rule}</p>`}</div>`;
+  if (state.round.type === 'jass') { const from = state.round.goal; app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1>${JassUI.versus(g)}${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${from ? `On part de ${from} points et on descend : les premiers à zéro gagnent.` : 'Une seule donne : la meilleure équipe gagne.'}</p>${placeTag(state.round)}`}</div>`; return tune(196, 262, 330, 392); }
+  app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1>${bet ? '' : `<div class="mapshow">${mapPic(state.round.type, state.round.map || 0)}${placeTag(state.round)}<b>${esc(mapName(catalog, state.round))}</b></div>`}<div class="starters ${g.length > 5 ? 'many' : ''}">${g.map(p => `<div>${body(p.look)}<strong>${esc(p.name)}</strong></div>`).join('')}</div>${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${rule}</p>`}</div>`;
   tune(196, 262, 330, 392);
 }
 function renderBet() {
@@ -240,7 +247,7 @@ async function renderArena() {
   const s = state; app.innerHTML = '<div class="kart"><div class="center"><h1>En place…</h1></div></div>';
   const root = $('.kart'), { openArena } = await import('/arena3d.js'); await document.fonts?.ready; await new Promise(r => setTimeout(r, 30));
   if (!root.isConnected || kartView) return;
-  kartView = openArena(root, { game: s.round.type, racers: s.racers, on: { dash: (d, r) => net.send({ t: 'race', d, r }), end: r => net.send({ t: 'race', r, over: true }), sound: arenaSound } });
+  kartView = openArena(root, { game: s.round.type, racers: s.racers, map: s.round.map || 0, on: { dash: (d, r) => net.send({ t: 'race', d, r }), end: r => net.send({ t: 'race', r, over: true }), sound: arenaSound } });
   for (const p of s.players) if (!p.online) kartView.pad(p.id, { off: true });
 }
 async function renderKart() {
@@ -249,7 +256,7 @@ async function renderKart() {
   const root = $('.kart'), { openRace } = await import('/kart3d.js');
   await document.fonts?.ready; await new Promise(r => setTimeout(r, 30));
   if (!root.isConnected || kartView) return;
-  kartView = openRace(root, { racers: s.racers, items: ITEMS, on: { dash: (d, r) => net.send({ t: 'race', d, r }), end: r => net.send({ t: 'race', r, over: true }), sound: raceSound, engine: engines } });
+  kartView = openRace(root, { map: s.round.map || 0, racers: s.racers, items: ITEMS, on: { dash: (d, r) => net.send({ t: 'race', d, r }), end: r => net.send({ t: 'race', r, over: true }), sound: raceSound, engine: engines } });
   for (const p of s.players) if (!p.online) kartView.pad(p.id, { off: true });
 }
 
@@ -408,7 +415,7 @@ function renderScores() {
   const before = p => Math.max(0, p.score - p.gain), now = [...state.players].sort((a, b) => b.score - a.score), old = [...now].sort((a, b) => before(b) - before(a));
   const n = now.length, cols = n > 10 ? 2 : 1, perCol = Math.ceil(n / cols);
   const place = i => `left:${cols === 1 ? 0 : Math.floor(i / perCol) * 51}%;top:${(i % perCol) * 100 / perCol}%`;
-  app.innerHTML = `<div class="play"><h1>${state.idx < 0 ? 'Prêts ?' : 'Classement'}</h1><ol class="board ${cols > 1 ? 'two' : ''}" style="--rows:${perCol}">${now.map(p => `<li data-id="${esc(p.id)}" class="${p.online ? '' : 'off'}" style="${place(old.indexOf(p))}"><b class="rk">${old.findIndex(o => before(o) === before(p)) + 1}</b>${face(p.look)}<span>${esc(p.name)}${p.immune ? ' <small>🛡️</small>' : ''}${state.settings.drink && p.sips ? ` <small>🍺 ${p.sips}</small>` : ''}</span><em>${p.gain ? `+${nf(p.gain)}` : ''}</em><b class="pts">${nf(before(p))}</b></li>`).join('')}</ol></div>`;
+  app.innerHTML = `<div class="play"><h1>${state.idx < 0 ? 'Prêts ?' : state.total >= 12 ? ['Acte I · Échauffement','Acte II · Les dossiers','Acte III · Dernière ligne droite'][Math.min(2, Math.floor(3 * state.idx / state.total))] : 'Classement'}</h1><ol class="board ${cols > 1 ? 'two' : ''}" style="--rows:${perCol}">${now.map(p => `<li data-id="${esc(p.id)}" class="${p.online ? '' : 'off'}" style="${place(old.indexOf(p))}"><b class="rk">${old.findIndex(o => before(o) === before(p)) + 1}</b>${face(p.look)}<span>${esc(p.name)}${p.immune ? ' <small>🛡️</small>' : ''}${state.settings.drink && p.sips ? ` <small>🍺 ${p.sips}</small>` : ''}</span><em>${p.gain ? `+${nf(p.gain)}` : ''}</em><b class="pts">${nf(before(p))}</b></li>`).join('')}</ol></div>`;
   const items = [...app.querySelectorAll('.board li')];
   setTimeout(() => {
     if (state.phase !== 'scores') return;
@@ -451,9 +458,10 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- Musique ----------
+let arcadeMix = store.get('arcadeMix') === true;
 let music = null, song = '', volume = store.get('volume') ?? 2;
 const LOUD = [0, 0.2, 0.42], soundButton = () => `<button class="ghost sound" title="Musique">${!audio || audio.state !== 'running' ? '🔈 Son' : ['🔇', '🔉', '🔊'][volume]}</button>`;
-function jukebox(name, o = {}) { song = [name, o]; if (!audio || audio.state !== 'running') return; music ||= Music.create(audio); music.volume(LOUD[volume]); music.play(name, o); }
+function jukebox(name, o = {}) { song = [name, o]; if (!audio || audio.state !== 'running') return; music ||= Music.create(audio); music.volume(LOUD[volume]); music.play(name, {...o, arcade:arcadeMix}); }
 function wakeAudio() { try { audio ||= new AudioContext(); audio.resume().then(() => { if (song) jukebox(...song); document.querySelectorAll('.sound').forEach(b => { b.outerHTML = soundButton(); }); }); } catch {} }
 ['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, () => { if (!audio || audio.state !== 'running') wakeAudio(); }));
 document.addEventListener('click', e => { const b = e.target.closest('.sound'); if (!b) return; if (!b.textContent.includes("🔈")) { volume = (volume + 2) % 3; store.set('volume', volume); music?.volume(LOUD[volume]); b.outerHTML = soundButton(); } });
@@ -547,3 +555,27 @@ function drawEditor(type = 'quiz') {
     } catch { alert('Ce fichier ne contient pas de questions exportées depuis le jeu.'); }
   };
 }
+
+// Ajuster la typographie après le rendu, sans modifier les surfaces 3D ou les commandes.
+let readingFrame = 0;
+function resetReading() {
+  cancelAnimationFrame(readingFrame);
+  app.classList.remove('readable','compact');
+  app.style.removeProperty('font-size');
+}
+function scheduleReading() {
+  resetReading();
+  const content = app.querySelector(':scope > .center, :scope > .play');
+  if (!content || !content.querySelector('h1,.rule,.answers') ||
+      content.querySelector('canvas,.arena,.board,.race,.race3d,.studio,.mapshow') || innerWidth <= 800) return;
+  readingFrame = requestAnimationFrame(() => {
+    if (!content.isConnected) return;
+    app.classList.add('readable');
+    const fits = () => app.scrollHeight <= app.clientHeight+2 && app.scrollWidth <= app.clientWidth+2;
+    if (!fits()) app.classList.add('compact');
+    for (let percent=96; percent>=64 && !fits(); percent-=4) app.style.fontSize=percent+'%';
+    app.scrollTop=0;
+  });
+}
+addEventListener('resize',scheduleReading);
+document.fonts?.ready.then(scheduleReading);
