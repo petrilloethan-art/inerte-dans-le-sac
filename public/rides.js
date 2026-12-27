@@ -4,18 +4,28 @@ const { COLORS, SKINS } = window.Looks;
 
 // Assemble plusieurs formes colorées en une seule, pour garder un affichage fluide.
 // Une pièce : [forme, couleur, x, y, z, rx, ry, rz, échelle x, y, z]
-export function merge(parts) {
-  const pos = [], nor = [], col = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+export function merge(parts, kind = null) { // kind(couleur, n°) : [rugosité, métal, vernis], seulement pour l'image cinéma
+  const pos = [], nor = [], col = [], sur = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+  let no = 0;
   for (const [geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx] of parts) {
     const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
     c.set(color);
     const p = g.attributes.position.array, n = g.attributes.normal.array;
     for (let i = 0; i < p.length; i++) { pos.push(p[i]); nor.push(n[i]); }
     for (let i = 0; i < p.length / 3; i++) col.push(c.r, c.g, c.b);
+    if (kind) { const k = kind(color, no++); for (let i = 0; i < p.length / 3; i++) sur.push(...k); }
   }
   const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); if (kind) out.setAttribute('pbr', new THREE.Float32BufferAttribute(sur, 3));
   return out;
+}
+// Lisse les facettes voisines, mais garde un pli au-delà de l'angle donné
+export function weld(g, angle = Math.PI) {
+  const p = g.attributes.position, n = p.count, face = new Float32Array(n * 3), map = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), lim = Math.cos(angle) - 1e-4, out = new Float32Array(n * 3), key = i => Math.round(p.getX(i) * 400) * 73856093 ^ Math.round(p.getY(i) * 400) * 19349663 ^ Math.round(p.getZ(i) * 400) * 83492791;
+  for (let i = 0; i < n; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); b.cross(c); for (let j = i; j < i + 3; j++) { face[j * 3] = b.x; face[j * 3 + 1] = b.y; face[j * 3 + 2] = b.z; const k = key(j), l = map.get(k); l ? l.push(j) : map.set(k, [j]); } }
+  const len = i => Math.hypot(face[i * 3], face[i * 3 + 1], face[i * 3 + 2]) || 1;
+  for (const l of map.values()) for (const i of l) { let x = 0, y = 0, z = 0; const li = len(i); for (const j of l) { const d = (face[i * 3] * face[j * 3] + face[i * 3 + 1] * face[j * 3 + 1] + face[i * 3 + 2] * face[j * 3 + 2]) / (li * len(j)); if (d >= lim) { x += face[j * 3]; y += face[j * 3 + 1]; z += face[j * 3 + 2]; } } const m = Math.hypot(x, y, z) || 1; out[i * 3] = x / m; out[i * 3 + 1] = y / m; out[i * 3 + 2] = z / m; }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3)); return g;
 }
 // Règle la finesse de l'image : on la baisse seulement si cela rend vraiment l'affichage plus fluide.
 // Une TV branchée en 30 images par seconde n'y gagne rien : dans ce cas on revient en arrière et on n'y touche plus.
@@ -30,10 +40,13 @@ export function tuner(levels) {
     return q;
   } };
 }
-const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), ball = (r = 1) => new THREE.SphereGeometry(r, 16, 12), tube = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n), ring = (r, t, arc) => new THREE.TorusGeometry(r, t, 8, 20, arc);
-const pill = (r, h) => new THREE.CapsuleGeometry(r, h, 4, 12);
+let FINE = 1; // 2 : formes bien plus rondes, pour l'image cinéma
+const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), ball = (r = 1) => (FINE > 1 && r < 0.3 ? new THREE.SphereGeometry(r, 10, 7) : new THREE.SphereGeometry(r, 16 * FINE, 12 * FINE)), tube = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n > 8 ? n * FINE : n), ring = (r, t, arc) => new THREE.TorusGeometry(r, t, FINE > 1 && t < 0.12 ? 6 : 8 * FINE, r < 0.4 ? 14 : 20 * FINE, arc);
+const pill = (r, h) => new THREE.CapsuleGeometry(r, h, r < 0.3 ? 4 : 4 * FINE, r < 0.3 ? 10 : 12 * FINE);
+// Contour aux coins arrondis
+const soft = (pts, r = 0.32) => { const s = new THREE.Shape(), n = pts.length; pts.forEach((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], to = q => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(0.45, r / l); return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; }, u = to(a), v = to(b); i ? s.lineTo(...u) : s.moveTo(...u); s.quadraticCurveTo(...p, ...v); }); s.closePath(); return s; };
 // Carrosserie arrondie, dessinée vue de dessus puis épaissie.
-const slab = (pts, h) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth: h, bevelSize: 0.2, bevelThickness: 0.2, bevelSegments: 3 }).rotateX(Math.PI / 2).translate(0, h, 0);
+const slab = (pts, h) => new THREE.ExtrudeGeometry(FINE > 1 ? soft(pts) : new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth: h, bevelSize: 0.2, bevelThickness: 0.2, bevelSegments: FINE > 1 ? 6 : 3, curveSegments: 6 }).rotateX(Math.PI / 2).translate(0, h, 0);
 const HALF_PI = Math.PI / 2, INK = '#20263f', STEEL = '#c9d0e4', CREAM = '#fff6df';
 
 const RIDES = [
@@ -82,8 +95,12 @@ const WHEELS = [
 const NEON = [[ring(0.72, 0.09), '#27f5e0', 0.29, 0, 0, 0, HALF_PI, 0], [ring(0.72, 0.09), '#27f5e0', -0.29, 0, 0, 0, HALF_PI, 0], [ring(0.45, 0.06), '#ff4fd8', 0.3, 0, 0, 0, HALF_PI, 0], [ring(0.45, 0.06), '#ff4fd8', -0.3, 0, 0, 0, HALF_PI, 0]];
 
 const paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#555566', side: THREE.DoubleSide }), glowMat = new THREE.MeshBasicMaterial({ vertexColors: true }), skinMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const wheelCache = [];
+const wheelCache = [], fineCache = [];
 const wheelGeo = i => (wheelCache[i] ||= merge(WHEELS[i]()));
+// Rugosité, métal, vernis de chaque pièce : chrome lisse, pneus mats, carrosserie vernie
+const CHROME = [0.13, 1, 0], RUBBER = [0.96, 0, 0], METAL = { [STEEL]: CHROME, '#59618a': [0.38, 0.85, 0], '#ffd23f': [0.2, 0.9, 0.3], '#e6f7ff': [0.05, 0, 1], [CREAM]: [0.3, 0, 0.8], [INK]: [0.46, 0.1, 0.35] };
+const GLOW = [-1, 0, 0];
+export const fineWheel = i => (fineCache[i] ||= weld(merge([...WHEELS[i](), ...(i === 2 ? NEON : [])], c => c === '#27f5e0' || c === '#ff4fd8' ? GLOW : (c === STEEL ? CHROME : ['#ff9a3c', '#ff8fc7'].includes(c) ? [0.25, 0.1, 0.9] : ['#9a6335', '#b87a45', '#6e4322', '#d99a52'].includes(c) ? [0.6, 0, 0.3] : RUBBER)), 0.7));
 let neonGeo = null;
 
 // ----- Tête en 3D, d'après la tenue. Rayon 1, visage vers l'avant (+z) -----
@@ -128,20 +145,23 @@ export function headParts(look) {
 }
 
 // Le véhicule complet : { g, tilt, wheels, lean, dispose }
-export function buildRide(look) {
+// film : la carrosserie de l'image cinéma (film.js). Corps, tête et lampes ne font alors qu'une seule pièce ; les roues sont dessinées à part, toutes ensemble.
+export function buildRide(look, film = null) {
   const pick = (list, v) => list[(v | 0) % list.length], ride = pick(RIDES, look?.ride), color = pick(COLORS, look?.rideC), jacket = look?.top===7 ? '#65734a' : pick(COLORS, look?.topC), skin = pick(SKINS, look?.skin), style = (look?.wheels | 0) % WHEELS.length;
-  const g = new THREE.Group(), tilt = new THREE.Group(); g.add(tilt);
+  const g = new THREE.Group(), tilt = new THREE.Group(); g.add(tilt); FINE = film ? 1.5 : 1; // pièces fines pour le film seulement
   const [sy, sz] = ride.seat, arm = side => [pill(0.24, 0.95), jacket, side * 0.72, sy + 0.95, sz + 0.62, 1.15, 0, side * -0.18], hand = side => [ball(0.27), skin, side * 0.78, sy + 0.72, sz + 1.3];
-  const body = new THREE.Mesh(merge([...ride.body(color), [pill(0.68, 0.6), jacket, 0, sy + 0.75, sz], arm(1), arm(-1), hand(1), hand(-1)]), paintMat); body.receiveShadow = true; tilt.add(body);
-  const head = new THREE.Mesh(merge(headParts(look)), skinMat); head.receiveShadow = true; head.scale.setScalar(1.02); head.position.set(0, sy + 2.25, sz + 0.05); tilt.add(head);
-  if (ride.glow.length) tilt.add(new THREE.Mesh(merge(ride.glow), glowMat));
+  const metal = ride.body(color), all = [...metal, [pill(0.68, 0.6), jacket, 0, sy + 0.75, sz], arm(1), arm(-1), hand(1), hand(-1)], n = metal.length, heads = film ? headParts(look).length : 0;
+  const body = new THREE.Mesh(film ? weld(merge([...all, ...headParts(look).map(q => { const m = new THREE.Matrix4().compose(new THREE.Vector3(q[2] || 0, q[3] || 0, q[4] || 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(q[5] || 0, q[6] || 0, q[7] || 0)), new THREE.Vector3(q[8] ?? 1, q[9] ?? q[8] ?? 1, q[10] ?? q[8] ?? 1)); return [(q[0].index ? q[0].toNonIndexed() : q[0]).applyMatrix4(m), q[1], 0, sy + 2.25, sz + 0.05, 0, 0, 0, 1.02]; }), ...ride.glow], (c, i) => (i >= n + 5 + heads ? GLOW : i >= n + 5 ? [0.62, 0, 0] : i >= n ? [i < n + 3 ? 0.88 : 0.6, 0, 0] : METAL[c] || [0.3, 0.3, 1])), 0.7) : merge(all), film || paintMat); body.receiveShadow = true; tilt.add(body);
+  const head = film ? null : new THREE.Mesh(merge(headParts(look)), skinMat); if (head) { head.receiveShadow = true; head.scale.setScalar(1.02); head.position.set(0, sy + 2.25, sz + 0.05); tilt.add(head); }
+  if (ride.glow.length && !film) tilt.add(new THREE.Mesh(merge(ride.glow), glowMat));
   const wheels = ride.wheels.map(([x, y, z, r]) => {
-    const w = new THREE.Group(), roll = new THREE.Mesh(wheelGeo(style), paintMat); roll.receiveShadow = true;
-    if (style === 2) roll.add(new THREE.Mesh(neonGeo ||= merge(NEON), glowMat));
+    const w = new THREE.Group(), roll = film ? new THREE.Group() : new THREE.Mesh(wheelGeo(style), paintMat); roll.receiveShadow = true;
+    if (style === 2 && !film) roll.add(new THREE.Mesh(neonGeo ||= merge(NEON), glowMat));
     w.add(roll); w.position.set(x, y, z); w.scale.set(ride.wheels.length === 2 ? 0.75 : 1, r, r); tilt.add(w);
     return { w, roll, front: z > 0, r };
   });
-  return { g, tilt, wheels, head, lean: ride.lean, dispose() { body.geometry.dispose(); head.geometry.dispose(); } };
+  FINE = 1; const lamps = ride.glow.filter(o => o[1] === '#fff3b0').map(o => [o[2], o[3], o[4]]);
+  return { g, tilt, wheels, head, lamps, style, lean: ride.lean, dispose() { body.geometry.dispose(); head?.geometry.dispose(); } };
 }
 
 // Petit présentoir tournant du garage

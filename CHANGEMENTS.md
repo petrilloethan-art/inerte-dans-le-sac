@@ -1,21 +1,29 @@
-# V19 · Nouvel An
+# V21 · Cinéma partout
 
-Reprise du travail inachevé de la V18 (ChatGPT), corrigé et terminé.
+L'image du kart de la V20 passe à toutes les maps 3D : les 13 arènes, leurs deux maps, et la remise des prix. Les règles n'ont pas changé.
 
-## Supprimé
-Mémoire, Couleurs piégées, Calcul éclair, Paires, Puissance 4, Le videur, missions secrètes.
+## Une ambiance par map
+- Sumo : clairière au crépuscule, cratère de lave.
+- Feu rouge : après-midi doré, rue de village aux fenêtres allumées.
+- Tron : sol qui reflète les néons.
+- Combat aérien : vallée au matin avec une vraie rivière, ville sous la pluie.
+- Colline : pré ensoleillé, cour de château aux torches.
+- Zombies : rue mouillée la nuit, cimetière violet.
+- Derby : désert, casse sous la pluie.
+- Course folle : matin dans les nuages, usine au soir.
+- Sol fragile : crevasse bleue, cristaux de nuit.
+- Lave : volcan, marais aux lucioles.
+- Foot : stade éclairé, patinoire sous une aurore boréale.
+- Serpents : forêt lumineuse, désert.
+- Archers : clairière, rivière et ses ponts.
 
 ## Nouveau
-- Remise des prix en 3D, puis le bon perdant avalé par le sac de couchage du logo.
-- « Tu préfères ? 50/50 » avec une bascule où montent les joueurs.
-- Les deux maps « Le sol est en lave » redessinées.
-- Kart : meules de raclette ou boules de neige, chutes de pierres, boue et verglas, volant plus vif, caméra plus haute.
-- Une image de chaque jeu dans les menus, une étoile pour les jeux qui doivent passer à coup sûr.
-- Tenue armée au vestiaire, 60 cartes de questions.
+- Gros chocs : onde de lumière, éclair, trace au sol, et l'image s'arrête un court instant.
+- Fin de partie : le gagnant danse face à la caméra sous un feu d'artifice.
+- Vraies montagnes, vrais arbres, herbe, rochers et eau autour des arènes.
+- Le fond de la map devient légèrement flou ; les noms restent nets.
+- Les 28 images des menus refaites.
+- Les arènes se préparent pendant le salon, comme le kart.
 
-## Corrigé
-- Kart rangé avec les jeux de la TV.
-- QR code : jamais l'adresse d'une machine virtuelle, suit le partage de connexion.
-- Netteté : une TV en 30 images par seconde ne fait plus baisser la qualité pour rien.
-- Rotation : au kart, chacun court autant que les autres.
-- Le classement ne s'affiche plus en bas de l'écran avant le podium.
+## Fichiers
+`film.js` : matières, lumière, développement de l'image. `nature.js` : arbres, rochers, ciel, eau. `decor.js` : ambiances et décors des arènes.

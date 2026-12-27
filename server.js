@@ -191,7 +191,7 @@ class Room {
       seen: this.seen, bar: this.phase === 'drinks' ? this.bar : null, finale: this.phase === 'end' ? this.finale : null,
       rule: this.rule && this.idx <= this.rule.until && !['lobby', 'end'].includes(this.phase) && r?.type !== 'curse' ? this.rule.text : null,
       t: 'state', quick: this.quick, humans: this.humans.length, code: this.code, phase: this.phase, paused: this.paused, idx: this.idx, total: this.rounds.length,
-      double: this.double, go: this.go, fake: this.fake || undefined, racers: this.phase === 'play' && this.race ? this.race.racers : undefined, grid: this.gridView(), jass: this.phase === 'play' && this.jass ? this.jass.view() : undefined,
+      double: this.double, go: this.go, kart: this.rounds.slice(Math.max(0, this.idx)).find(o => o.type === 'kart')?.map ?? null, fake: this.fake || undefined, racers: this.phase === 'play' && this.race ? this.race.racers : undefined, grid: this.gridView(), jass: this.phase === 'play' && this.jass ? this.jass.view() : undefined,
       remaining: this.endsAt && this.st?.stage !== 'hot' ? Math.max(0, this.endsAt - Date.now()) : 0,
       elapsed: Date.now() - this.startedAt,
       // La bonne réponse n'est jamais envoyée ici : elle arrive avec le résultat.

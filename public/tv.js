@@ -40,11 +40,17 @@ net = connect(() => {
 });
 
 // ---------- Rendu ----------
+// Les arènes, puis le circuit du prochain kart, se préparent en douceur pendant le salon et les pauses
+const isCalm = () => ['lobby', 'intro', 'reveal', 'scores', 'drinks'].includes(state?.phase); let soon = null;
+function warmKart() {
+  clearTimeout(soon); const map = state.kart ?? (state.phase === 'lobby' ? 0 : null); if (!isCalm() || state.phase === 'intro') return;
+  soon = setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); await (await import('/arena3d.js')).warm(isCalm); if (map !== null) (await import('/kart3d.js')).warm(map, isCalm); } catch {} }, 2500);
+}
 const chip = p => `<li class="chip ${p.online ? '' : 'off'} ${p.done ? 'done' : ''}">${face(p.look)}${esc(p.name)}</li>`;
 const player = id => state.players.find(p => p.id === id) || { name: '?', look: {} };
 
 function render() {
-  const s = state;
+  const s = state; warmKart();
   const k = [s.phase, s.idx, s.go, s.fake, s.paused, s.st?.stage, s.st?.n, s.bar?.no, s.finale?.step].join('|');
   if (s.phase === 'lobby') { resetReading(); return renderLobby(); }
     if (k === key && ['reveal', 'scores', 'drinks', 'end'].includes(s.phase)) return drawStrip();
@@ -142,9 +148,9 @@ function openWho(id) {
 function renderIntro() {
   if (state.duel) return renderVersus();
   const { round: r, idx, total, double } = state, [name, rule] = RULES[r.type];
-  if (isArena(r.type)) { setTimeout(async () => { try { await document.fonts.load('700 38px "Barlow"'); (await import('/arena3d.js')).preload(); } catch {} }, 400); return renderGrid('intro'); }
+  if (isArena(r.type)) { setTimeout(async () => { try { await document.fonts.load('700 38px "Barlow"'); (await import('/arena3d.js')).warm(isCalm); } catch {} }, 200); return renderGrid('intro'); }
   if (r.type === 'jass') return renderGrid('intro');
-  if (r.type === 'kart') { setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); (await import('/kart3d.js')).preload(r.map || 0); } catch {} }, 500); return renderGrid('intro'); }
+  if (r.type === 'kart') { setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); (await import('/kart3d.js')).warm(r.map || 0, isCalm); } catch {} }, 300); return renderGrid('intro'); }
   app.innerHTML = `<div class="center"><p class="step">Épreuve ${idx + 1} sur ${total}</p>${r.q ? `<p class="kind">${name}</p><h1>${esc(r.q)}</h1>` : `<h1 class="huge">${name}</h1>`}<p class="rule">${r.type === 'chrono' ? `Appuie à ${r.target} secondes pile. Le compteur va disparaître.` : rule}</p>${placeTag(r)}${double ? '<p class="double">Dernière épreuve : points doublés</p>' : ''}<b class="depart5" id="left"></b></div>`;
   tune(392, 523); countIn(state.remaining, n => beep(n === 1 ? 660 : 440, 0.09, 'square', 0, 0.1));
 }

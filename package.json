@@ -1,6 +1,6 @@
 {
   "name": "inerte-dans-le-sac",
-  "version": "19.0.0",
+  "version": "21.0.0",
   "private": true,
   "description": "#inertedanslesac : un grand écran, les téléphones comme manettes",
   "main": "server.js",

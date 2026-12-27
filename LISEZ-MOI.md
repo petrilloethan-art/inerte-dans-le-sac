@@ -15,6 +15,9 @@ Sans Wi-Fi, deux solutions. Les téléphones n'ont pas besoin d'Internet pour jo
 - Partage depuis un téléphone : le PC et les autres téléphones rejoignent ce Wi-Fi.
 Le QR code prend tout seul la bonne adresse, même si tu allumes le partage après avoir lancé le jeu. Fais un essai avec deux téléphones avant la soirée.
 
+## Pour une belle image
+Branche le PC : sur batterie, Windows le ralentit. Sur la TV, mets la page en plein écran (F11). Si le PC peine, le jeu baisse tout seul la finesse de l'image pour rester fluide.
+
 ## Le salon
 En attendant le départ, chaque téléphone a dix boutons : danses, coups de pied, coups de légume… Le voisin prend le coup.
 
