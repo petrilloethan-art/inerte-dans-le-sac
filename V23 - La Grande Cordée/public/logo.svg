@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 196" role="img" aria-label="Un fêtard inerte dans son sac de couchage, devant le Cervin">
+  <circle cx="242" cy="46" r="21" fill="#dcaa56"/>
+  <path d="M22 152 88 84l30 28 42-92c3-7 9-8 13-2l17 27 14 7 34 62 24-20 42 58z" fill="#33464c"/>
+  <path d="m160 20-26 57 14-9 9 14 13-13 12 12 9-14 18 8-15-28-14-7-7-20c-4-6-10-7-13 0z" fill="#f6f3ea"/>
+  <path d="m88 84-19 20 12-4 8 8 9-7 8 0z" fill="#f6f3ea"/>
+  <ellipse cx="160" cy="177" rx="134" ry="11" fill="#1c2528" opacity=".18"/>
+  <!-- le sac -->
+  <path d="M46 150c0-20 14-30 34-33 40-6 96-9 134-5 38 3 64 14 64 34s-24 31-64 33c-42 3-96 2-134-3-20-3-34-9-34-26z" fill="#cf5f4c"/>
+  <path d="M46 150c0 17 14 23 34 26 38 5 92 6 134 3 40-2 64-13 64-33-20 14-60 19-104 19-52 0-100-3-128-15z" fill="#a94638"/>
+  <g fill="none" stroke="#8f382d" stroke-width="3" stroke-linecap="round"><path d="M84 118c-7 18-7 38 0 57"/><path d="M118 114c-6 20-6 44 0 65"/><path d="M152 112c-5 22-5 46 0 68"/></g>
+  <path d="M168 136h38" stroke="#f3d9a0" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 7"/>
+  <!-- la capuche et la tête -->
+  <ellipse cx="234" cy="144" rx="43" ry="37" fill="#8f382d"/>
+  <ellipse cx="236" cy="144" rx="33" ry="29" fill="#f2c9a0"/>
+  <path d="M205 134c3-15 16-22 32-21 15 1 27 8 31 21-10-6-18-3-24-8-8 7-26 2-39 8z" fill="#5a3a28"/>
+  <g stroke="#2b2320" stroke-width="4" stroke-linecap="round" fill="none"><path d="m216 139 9 9m0-9-9 9"/><path d="m245 139 9 9m0-9-9 9"/><path d="M226 158c6-4 12-4 18 0"/></g>
+  <path d="M235 156c0 9 1 13 5 13s5-5 4-11z" fill="#d9606a"/>
+  <g fill="#e58d7a" opacity=".7"><ellipse cx="213" cy="154" rx="5" ry="3"/><ellipse cx="259" cy="154" rx="5" ry="3"/></g>
+  <!-- le verre renversé -->
+  <path d="M8 178c10-5 26-5 33 0 4 4-4 7-17 7S2 182 8 178z" fill="#efd76a"/>
+  <g fill="#cfe3e6" stroke="#33464c" stroke-width="2.5" stroke-linejoin="round"><path d="M29 160c-6 5-6 15 0 20l20-6v-8z"/><path d="M49 170h15M64 162v16" fill="none" stroke-linecap="round"/></g>
+  <!-- z z z -->
+  <g fill="none" stroke="#cf5f4c" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"><path d="M276 104h11l-11 13h11"/><path d="M292 78h14l-14 17h14"/></g>
+</svg>
