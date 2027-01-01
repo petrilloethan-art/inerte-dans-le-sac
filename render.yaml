@@ -1,4 +1,18 @@
+# Deux sites avec le même programme.
+# La Grande Cordée : SITE=famille, la version normale seulement.
+# inerte-dans-le-sac : l'ancien site, avec en plus la version soirée sur /tvinerte.
 services:
+  - type: web
+    name: la-grande-cordee
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: SITE
+        value: famille
   - type: web
     name: inerte-dans-le-sac
     runtime: node

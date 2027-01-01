@@ -1,6 +1,10 @@
-# #inertedanslesac
+# La Grande Cordée
 
 La TV affiche le jeu, chacun joue sur son téléphone. Prévu pour une dizaine de personnes, jusqu'à 20.
+
+## Les deux versions
+- Adresse normale (ou `/tv`) : La Grande Cordée, culture générale et jeux, sans alcool ni sexe.
+- Adresse suivie de `/tvinerte` : la version soirée. Ouvre-la en navigation privée pour que ton navigateur ne la propose pas ensuite.
 
 ## Jouer à la maison
 1. Double-clique sur « Lancer le jeu.bat ». Il faut Node.js (https://nodejs.org).
@@ -15,13 +19,16 @@ Sans Wi-Fi, deux solutions. Les téléphones n'ont pas besoin d'Internet pour jo
 - Partage depuis un téléphone : le PC et les autres téléphones rejoignent ce Wi-Fi.
 Le QR code prend tout seul la bonne adresse, même si tu allumes le partage après avoir lancé le jeu. Fais un essai avec deux téléphones avant la soirée.
 
+## Quel écran utiliser
+Un ordinateur branché à la TV en HDMI, avec Chrome ou Edge. Le navigateur d'une console ou d'une télé ne sait pas afficher la 3D. À l'ouverture, le jeu vérifie l'écran et prévient si ça ne va pas.
+
 ## Pour une belle image
 Branche le PC : sur batterie, Windows le ralentit. Sur la TV, mets la page en plein écran (F11). Si le PC peine, le jeu baisse tout seul la finesse de l'image pour rester fluide.
 
 ## Le salon
 En attendant le départ, chaque téléphone a dix boutons : danses, coups de pied, coups de légume… Le voisin prend le coup.
 
-## Boire
+## Boire (version soirée)
 - Choix à deux camps : la minorité boit une gorgée. Je n’ai jamais : ceux qui l’ont fait boivent. Vote : le plus voté boit.
 - Autres épreuves : deux roues. Le perdant découvre ce qu’il boit, le gagnant ce qu’il gagne ou offre.
 - Après beaucoup de gorgées, le jeu sert de l’eau.
@@ -34,7 +41,9 @@ Clique une fois sur l’écran de la TV : les navigateurs bloquent le son avant 
 ## Tournoi ou jeu libre
 - Tournoi : plusieurs épreuves à la suite, les maps sont tirées au hasard. « La grande tournée » (36 épreuves, environ 1 heure) et « La prolongation » (12 épreuves) règlent tout d'un coup ; tu peux ensuite changer ce que tu veux, par exemple mettre CUCU.
 - L'étoile sur un jeu : il passe à coup sûr dans le tournoi.
-- Questions pimentées « Ça monte » : coquin au début, le niveau choisi à la fin.
+- Version soirée, questions pimentées « Ça monte » : coquin au début, le niveau choisi à la fin.
+- Équipes : dans le réglage du tournoi, « Bleus contre Rouges », dès 4 joueurs. Touche un personnage sur la TV, ou un nom sur le téléphone du meneur, pour le changer de camp. Toutes les 4 épreuves, le camp qui a le moins marqué boit ; à la fin, c'est le camp perdant.
+- Revanche : en jeu libre, relance le même jeu avec les mêmes joueurs et la même map.
 - Jeu libre : un seul jeu, et tu choisis la map (ou « Au hasard »). À plusieurs, tu peux aussi lancer une série de questions ou un niveau pimenté.
 - 📺 : ça se joue sur la TV, ton téléphone est la manette. 📱 : ça se joue sur ton téléphone. 🗣️ : ça se joue en vrai, devant tout le monde.
 
@@ -57,11 +66,11 @@ Dans « Jeu libre », choisis la durée (une donne, 500, 1000 ou 1500 points), p
 - Annonces : trois cartes 20, quatre 50, cinq et plus 100, carré 100, carré de neuf 150, carré de valets 200, stöck 20. Le jeu les annonce tout seul ; on peut les désactiver.
 
 ## Les arènes
-Treize jeux, deux maps chacun. Avant le départ, la map s'affiche en entier avec un compte à rebours de cinq secondes. Tout le monde joue en même temps sur la TV, dix joueurs au plus ; les autres parient. Le téléphone devient un joystick (pouce gauche) et un bouton (pouce droit). Sur un ordinateur : flèches ou ZQSD, et espace.
+Treize jeux, deux maps chacun. Avant le départ, la map s'affiche en entier avec un compte à rebours de cinq secondes. Tout le monde joue en même temps sur la TV, dix joueurs au plus ; les autres parient. Le téléphone devient un joystick (pouce gauche) avec deux ou trois boutons (pouce droit). Sur un ordinateur : flèches ou ZQSD, espace, Maj et Ctrl.
 
 ## Les karts
-La course s'affiche uniquement sur la TV, en 1, 2, 3 ou 4 vues. Deux circuits : la boucle d'automne et la vallée blanche. Les téléphones sont des manettes : gauche, droite, objet.
-- Plus de 4 joueurs : 4 courent, les autres parient, puis on tourne.
+La course s'affiche uniquement sur la TV, en 1, 2, 3 ou 4 vues. Deux circuits : la boucle d'automne et la vallée blanche. Les téléphones sont des manettes : gauche, droite, Dérape, objet devant, objet derrière.
+- Plus de 4 joueurs : 4 courent, les autres parient et lancent des pièges depuis leur téléphone, puis on tourne.
 - Tenir un virage fait déraper : on va plus vite, on gagne jusqu'à 400 points, et un turbo part quand on relâche. Toucher le mur fait perdre les points en cours.
 - Objets : abricotine (turbo), williamine (triple turbo), génépi (invincible), fil de raclette (rattrape le joueur de devant), verre de fendant (se lance), bouchon de champagne (poursuit), banane, flaque de bière et menthe à l'eau (ralentissent). Au sol : plaques orange pour accélérer, plaques violettes à éviter.
 - Pièges : tonneaux, vaches, meules de raclette ou boules de neige qui dévalent la pente, pierres qui tombent (une ombre rouge prévient), plaques de boue ou de verglas où le volant ne répond presque plus.
@@ -83,6 +92,7 @@ Les parties vivent en mémoire. Si le serveur redémarre, la page de la TV resta
 Pour une mise à jour : dans GitHub, « Add file », « Upload files », glisse tout le contenu du nouveau dossier (les fichiers du même nom sont remplacés), puis « Commit changes ». Render redéploie tout seul en quelques minutes.
 
 ## Modifier les questions
+- lib/famille.js et lib/famille2.js : questions de la version normale
 - lib/soiree.js : questions de soirée et gages du dernier
 - lib/creatif.js : mots à dessiner, mots à mimer, phrases des punchlines
 - lib/pimente.js : questions pimentées, quatre niveaux dont CUCU
