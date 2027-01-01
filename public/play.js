@@ -4,6 +4,7 @@ let rank = null; // ma place en direct pendant un mini-jeu
 let session = store.get('player') || {};   // { code, token }
 let profile = store.get('profile') || {};
 profile = { name: profile.name || '', look: profile.look || randomLook() };
+if (!SOIR && profile.look.held > 8) profile.look.held = 0;
 let catalog = null, panel = null; // panel : « setup » ou « look », ouverts depuis le salon
 let drawKart = null; // met à jour l'écran pendant une course
 let garage = null;   // présentoir 3D du vestiaire
@@ -12,7 +13,7 @@ if (urlCode && session.code !== urlCode) session = {};
 
 const net = connect(() => {
   if (session.token) wanted = { t: 'join', code: session.code, token: session.token };
-  if (wanted) net.send(wanted); else showJoin();
+  if (wanted) net.send({ ...wanted, soir: SOIR }); else showJoin();
 }, m => {
   if (dead) return;
   if (m.t === 'joined') {
@@ -26,11 +27,12 @@ const net = connect(() => {
   else if (m.t === 'dash') { if (state) state.kart = m.d; drawKart?.(m.d); }
   else if (m.t === 'nope') nope?.(m.close);
   else if (m.t === 'rank') { rank = m; }
+  else if (m.t === 'ailleurs') location.replace(`/jouer?c=${encodeURIComponent(m.code)}`);
   else if (m.t === 'noroom') {
     // Après un redémarrage du serveur, la TV met quelques secondes à restaurer la partie.
     if (session.token && retries++ < 10) {
       if (!state) app.innerHTML = '<div class="center"><h1>On te reconnecte…</h1></div>';
-      setTimeout(() => wanted && net.send(wanted), 2000);
+      setTimeout(() => wanted && net.send({ ...wanted, soir: SOIR }), 2000);
     } else { forget(); showJoin('Aucune partie avec ce code. Vérifie celui affiché sur la TV.'); }
   } else if (m.t === 'needname') { forget(); showJoin(); }
   else if (m.t === 'error') { if (state) alert(m.msg); else { forget(); showJoin(m.msg); } }
@@ -49,7 +51,7 @@ function showJoin(error) {
   key = '';
   const code = urlCode || '';
   app.innerHTML = `<form class="join">
-    <img class="sac" src="/logo.svg" alt=""><p class="logo">#inertedanslesac</p><h1>Rejoins la partie</h1>
+    ${SOIR ? `<img class="sac" src="${JEU.logo}" alt=""><p class="logo">${JEU.nom}</p>` : `<img class="sac cordee" src="${JEU.logo}" alt="La Grande Cordée, #jaipastriché">`}<h1>Rejoins la partie</h1>
     ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
     <label>Code affiché sur la TV<input id="code" value="${esc(code)}" maxlength="4" autocapitalize="characters" autocomplete="off" required pattern="[A-Za-z]{4}"></label>
     <label>Ton prénom ou pseudo<input id="name" value="${esc(profile.name)}" maxlength="14" autocomplete="off" required></label>
@@ -63,7 +65,7 @@ function showJoin(error) {
     if (!profile.name) return;
     store.set('profile', profile);
     wanted = { t: 'join', code: $('#code').value.toUpperCase(), name: profile.name, look: profile.look };
-    net.send(wanted);
+    net.send({ ...wanted, soir: SOIR });
   };
 }
 
@@ -98,16 +100,17 @@ function render() {
   if (panel === 'quick' && s.chef) return drawQuick();
   panel = null;
   if (s.phase === 'play' && s.jass && !s.paused) { if (key !== 'jass') { key = 'jass'; clearInterval(clock); drawKart = null; stopMini?.(); stopMini = null; document.body.dataset.signal = ''; app.innerHTML = ''; } return JassUI.phone(app, s, { answer, buzz, next: () => net.send({ t: 'next', seen: s.seen }) }); }
-  const k = [s.phase, s.idx, s.go, s.fake, JSON.stringify([s.bar?.no, s.finale?.step, s.drink, s.rule, s.st?.stage === 'paint' ? [s.st.stage, s.st.hero.id, s.st.word] : s.st, s.phase === 'bet' ? s.bet : 0, !!s.options]), s.duel ? [s.duel.bet, s.duel.d?.stage, s.duel.d?.n, s.duel.side >= 0 && s.duel.d?.picks[s.duel.side]].join() : '', me.done, s.chef, s.paused, s.phase === 'lobby' || s.phase === 'scores' || s.phase === 'end' ? `${me.rank}/${me.of}/${me.score}/${JSON.stringify(me.look)}` : ''].join('|');
+  const k = [s.phase, s.rematch, s.replay, s.phase === 'teams' ? JSON.stringify([me.team, s.crew]) : '', s.idx, s.go, s.fake, JSON.stringify([s.bar?.no, s.finale?.step, s.drink, s.rule, s.st?.stage === 'paint' ? [s.st.stage, s.st.hero.id, s.st.word] : s.st, s.phase === 'bet' ? s.bet : 0, !!s.options]), s.duel ? [s.duel.bet, s.duel.d?.stage, s.duel.d?.n, s.duel.side >= 0 && s.duel.d?.picks[s.duel.side]].join() : '', me.done, s.chef, s.paused, s.phase === 'lobby' || s.phase === 'scores' || s.phase === 'end' ? `${me.rank}/${me.of}/${me.score}/${JSON.stringify(me.look)}` : ''].join('|');
   if (k === key) return;
   key = k;
   clearInterval(clock);
   drawKart = null;
   stopMini?.(); stopMini = null;
   document.body.dataset.signal = '';
-  const top = `<header class="me"><span>${face(me.look)} ${esc(me.name)}</span><b>${s.phase !== 'lobby' && me.of > 1 ? `<small>${me.immune ? '🛡️ ' : ''}${s.drink && me.sips ? `🍺 ${me.sips} · ` : ''}${me.rank}${me.rank === 1 ? 'er' : 'e'}</small> ` : ''}${nf(me.score)}</b></header>${s.rule ? `<p class="curse">📜 ${esc(s.rule)}</p>` : ''}`;
+  const top = `<header class="me ${crewOf(me)}"><span>${face(me.look)} ${esc(me.name)}</span><b>${s.phase !== 'lobby' && me.of > 1 ? `<small>${me.immune ? '🛡️ ' : ''}${s.drink && me.sips ? `🍺 ${me.sips} · ` : ''}${me.rank}${me.rank === 1 ? 'er' : 'e'}</small> ` : ''}${nf(me.score)}</b></header>${s.rule ? `<p class="curse">📜 ${esc(s.rule)}</p>` : ''}`;
   const center = (h, p = '', extra = '') => { app.innerHTML = `${top}<div class="center"><h1>${h}</h1>${p ? `<p>${p}</p>` : ''}${extra}</div>`; };
-  const next = s.chef && !s.paused ? '<button class="main" id="next">Suite</button><p class="hint">Tu es chef de partie : c’est toi qui fais avancer le jeu.</p>' : '';
+  const again = s.chef && !s.paused && s.replay ? `<button class="${s.phase === 'end' ? 'main' : 'ghost'}" id="rv" ${s.rematch ? 'disabled' : ''}>⚔️ ${s.rematch ? 'Revanche demandée' : 'Revanche'}</button>` : '';
+  const next = s.chef && !s.paused ? again + '<button class="main" id="next">Suite</button><p class="hint">Tu es chef de partie : c’est toi qui fais avancer le jeu.</p>' : '';
 
   if (s.paused) center('Tous devant la TV !', 'Le compte à rebours est lancé.');
   else if (s.phase === 'lobby') {
@@ -116,6 +119,11 @@ function render() {
     $('.emotes').onclick = e => { const b = e.target.closest('button'); if (!b) return; net.send({ t: 'emote', e: b.dataset.e }); playEmote($('.hero'), b.dataset.e); buzz(25); };
     $('#dress').onclick = () => { panel = 'look'; profile.look = { ...me.look }; wardrobe(() => { panel = null; key = ''; net.send({ t: 'look', look: profile.look }); render(); }); };
   }
+  else if (s.phase === 'teams') {
+    const mine = me.team === 0 || me.team === 1, mates = mine ? s.teams[me.team].ids.length - 1 : 0;
+    center(mine ? `Tu joues pour les ${CREWS[me.team]}` : 'Deux équipes', mine ? `Avec ${mates} coéquipier${mates > 1 ? 's' : ''}. Regarde la TV.` : '', `${s.crew ? `<p class="hint">Touche quelqu’un pour le changer de camp.</p><div class="voters crewpick">${s.crew.map(o => `<button data-id="${esc(o.id)}" class="crew${o.team}">${face(o.look)}<span>${esc(o.name)}</span></button>`).join('')}</div><button class="ghost" id="mixer">🎲 Mélanger</button>` : `<div class="hero">${body(me.look)}</div>`}${next}`);
+    if (s.crew) { $('.crewpick').onclick = e => { const b = e.target.closest('button'); if (b) { net.send({ t: 'swap', id: b.dataset.id }); buzz(20); } }; $('#mixer').onclick = () => net.send({ t: 'shuffle' }); }
+  }
   else if (s.phase === 'intro') {
     if (s.duel) {
       const [name, rule] = DUEL[s.round.game], foe = s.duel.fighters[1 - s.duel.side];
@@ -123,11 +131,11 @@ function render() {
       else center('Duel !', `${esc(s.duel.fighters[0].name)} contre ${esc(s.duel.fighters[1].name)}. Prépare ton pari.`);
     } else {
     const [name, rule] = RULES[s.round.type];
-    if (s.round.type === 'kart' && s.racing) { buzz([100, 60, 100]); center('Tu cours !', 'Regarde la TV. Ton téléphone est la manette : tiens la gauche ou la droite pour tourner, touche l’objet pour le lancer.', `${placeTag(s.round)}<div class="hero">${body(me.look)}</div>`); }
+    if (s.round.type === 'kart' && s.racing) { buzz([100, 60, 100]); center('Tu cours !', 'Regarde la TV. Ton téléphone est la manette : gauche et droite pour tourner, « Dérape » dans les virages, et l’objet se lance devant ou derrière.', `${placeTag(s.round)}<div class="hero">${body(me.look)}</div>`); }
     else if (s.round.type === 'jass') { const i = s.grid.findIndex(p => p.id === me.id); if (i >= 0) { buzz([100, 60, 100]); const o = s.grid[(i + 2) % 4]; center(`Tu joues avec ${esc(o.name)}`, `${s.round.goal ? `On part de ${s.round.goal}, les premiers à zéro gagnent.` : 'Une seule donne.'} Contre ${JassUI.pair(s.grid, 1 - (i & 1))}.`, `${placeTag(s.round)}<div class="hero">${body(o.look)}</div>`); } else center(name, `Cette fois, tu paries. À table : ${s.grid.map(g => esc(g.name)).join(', ')}.`); }
-    else if (s.grid && s.racing) { buzz([100, 60, 100]); center(name, `${rule} Tout se passe sur la TV : pouce gauche pour bouger, pouce droit sur le bouton.`, `${placeTag(s.round)}<div class="hero">${body(me.look)}</div>`); }
+    else if (s.grid && s.racing) { buzz([100, 60, 100]); center(name, `${rule} Tout se passe sur la TV : pouce gauche pour bouger, pouce droit sur les boutons.`, `${placeTag(s.round)}<div class="hero">${body(me.look)}</div>`); }
     else if (s.grid) center(name, `Cette fois, tu paries. En piste : ${s.grid.map(g => esc(g.name)).join(', ')}.`);
-    else if (s.round.type === 'kart') center('Course de karts', `Cette fois, tu paries. En piste : ${s.grid.map(g => esc(g.name)).join(', ')}.`);
+    else if (s.round.type === 'kart') center('Course de karts', `Tu paries, puis tu lances des pièges. En piste : ${s.grid.map(g => esc(g.name)).join(', ')}.`);
     else { center(name, rule, `${placeTag(s.round)}${s.double ? '<p class="double">Dernière épreuve : points doublés</p>' : ''}${placeOf(s.round) === 'tel' ? '<b class="depart5" id="left"></b>' : ''}`); countIn(s.remaining, n => { if (n === 1) buzz(40); }); }
     }
   }
@@ -138,6 +146,7 @@ function render() {
     const o = s.outcome, t = s.round.type;
     let h = `+${nf(me.gain)} points`, p = '';
     if (t === 'duel') { if (o.missed) { h = 'Pas de pari'; p = 'Tente ta chance au prochain duel.'; } else if (o.fighter) p = o.ok ? 'Tu gagnes le duel !' : 'Perdu, mais bien tenté.'; else { if (!o.ok) h = 'Pari perdu'; p = o.ok ? 'Bien vu, pari gagné !' : 'Tu avais misé sur l’autre.'; } }
+    else if (o.missed && s.grid) { h = 'Pas de pari'; p = 'Mise sur quelqu’un la prochaine fois.'; }
     else if (o.missed) { h = 'Pas de réponse'; p = 'Trop tard pour celle-ci.'; }
     else if (o.early) { h = 'Trop tôt !'; p = 'Il fallait attendre le vert.'; }
     else if (o.msg) { p = esc(o.msg); if (!me.gain) h = 'Raté'; }
@@ -149,7 +158,7 @@ function render() {
     else if (t === 'estimate') p = `Tu as dit ${esc(amount(o.label, s.round.unit))}. Tu es n° ${o.rank}.`;
     else if (t === 'reflex') p = `${o.label} ms. Tu es n° ${o.rank}.`;
     else if (t === 'chrono') p = `${secs(o.label)} pour un objectif de ${s.round.target} s. Tu es n° ${o.rank}.`;
-    else if (t === 'kart' && o.bet) { p = o.ok ? 'Bien vu, pari gagné !' : 'Ton pilote n’a pas gagné.'; if (!o.ok) h = 'Pari perdu'; }
+    else if (t === 'kart' && o.bet) { p = (o.ok ? 'Bien vu, pari gagné !' : o.none ? '' : 'Ton pilote n’a pas gagné.') + (o.hits ? ` Tes pièges ont touché ${o.hits} fois.` : ''); if (!o.ok && !me.gain) h = 'Pari perdu'; }
     else if (t === 'kart') p = `Tu finis n° ${o.rank} (${esc(o.label)}).`;
     else if (t === 'bomb') p = o.rank === 1 ? 'Tu as survécu à toutes les bombes.' : `Tu as ${esc(o.label)}.`;
     else if (s.grid && o.bet) { p = o.ok ? 'Bien vu, pari gagné !' : 'Ton favori n’a pas gagné.'; if (!o.ok) h = 'Pari perdu'; }
@@ -174,15 +183,17 @@ function render() {
   }
   else if (s.phase === 'end') {
     const f = s.finale, last = f?.last === me.id, w = me.rank === 1;
-    if (f?.step === 'podium') center('Roulement de tambour…', 'Regarde la TV !', next);
+    if (f?.step === 'teams' && s.teams) { const [a, b] = s.teams.map(t => t.score), won = a === b ? -1 : a > b ? 0 : 1; center(won < 0 ? 'Égalité !' : won === me.team ? 'Ton équipe gagne !' : 'Ton équipe a perdu', `${CREWS[0]} ${nf(a)}, ${CREWS[1]} ${nf(b)}`, next); if (won === me.team) confetti(); }
+    else if (f?.step === 'podium') center('Roulement de tambour…', 'Regarde la TV !', next);
     else if (f?.step === 'shame') { center(last ? 'Prix du bon perdant' : 'La cuillère en bois', last ? 'Ton gage arrive sur la TV. Courage.' : 'Applaudis le bon perdant !', `<div class="hero">${body(last ? { ...me.look, hat: 0 } : me.look)}</div>${next}`); if (last) buzz([400, 100, 400]); }
     else {
-      center(w ? 'Victoire !' : `Tu finis ${me.rank}e`, `${nf(me.score)} points${me.sips ? `, ${sipText(me.sips)}` : ''}${last ? `. Ton gage : ${esc(f.gages[f.i])}` : ''}`, `<div class="hero ${w ? 'win' : ''}">${body(me.look)}</div>${s.quick && s.chef ? '<button class="main" id="again">Encore une</button><button class="ghost" id="other">Changer de jeu</button>' : s.chef ? '<button class="main" id="back">Retour au salon</button>' : ''}`);
+      center(w ? 'Victoire !' : `Tu finis ${me.rank}e`, `${nf(me.score)} points${me.sips ? `, ${sipText(me.sips)}` : ''}${last ? `. Ton gage : ${esc(f.gages[f.i])}` : ''}`, `<div class="hero ${w ? 'win' : ''}">${body(me.look)}</div>${s.quick && s.chef ? `${again}<button class="${again ? 'ghost' : 'main'}" id="again">Encore une</button>` + '<button class="ghost" id="other">Changer de jeu</button>' : s.chef ? '<button class="main" id="back">Retour au salon</button>' : ''}`);
       if ($('#again')) { $('#again').onclick = () => net.send({ t: 'quick', ...s.quick }); $('#other').onclick = () => { panel = 'quick'; net.send({ t: 'lobby' }); }; }
       if ($('#back')) $('#back').onclick = () => net.send({ t: 'lobby' });
       if (w) confetti();
     }
   }
+  if ($('#rv')) $('#rv').onclick = () => { net.send({ t: 'rematch' }); buzz([40, 40, 80]); };
   const n = $('#next');
   if (n) n.onclick = () => net.send({ t: 'next', seen: s.seen });
 }
@@ -246,28 +257,46 @@ function renderDuel(s, top, center) {
   }
 }
 
+// Spectateur d'une course : un piège à la fois, à lancer sur le pilote de son choix
+const GEAR = { cow: ['🐄', 'Une vache'], banana: ['🍌', 'Des bananes'], ...mots({ missile: ['🌰', 'Une châtaigne'], beer: ['🍓', 'Du sirop'], boost: ['🍑', 'Un jus d’abricot'] }, { missile: ['🍾', 'Un bouchon'], beer: ['🍺', 'Une bière'], boost: ['🍑', 'Une abricotine'] }) };
+function renderFan(s) {
+  app.innerHTML = `<div class="fanpad"><div class="gear"><i></i><div><b></b><span></span></div><u></u></div><div class="victims">${s.grid.map((g, i) => `<button data-i="${i}">${face(g.look)}<span>${esc(g.name)}${s.bet === i ? '<small>ton pari</small>' : ''}</span><em></em></button>`).join('')}</div><p class="tally"></p></div>`;
+  const box = $('.fanpad'), gear = box.querySelector('.gear'), all = [...box.querySelectorAll('.victims button')]; let now = {}, until = 0;
+  box.querySelector('.victims').onclick = e => { const b = e.target.closest('button'); if (!b || !now.trap || b.disabled) return; answer({ throw: +b.dataset.i }); buzz(40); b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); };
+  drawKart = d => {
+    const g = GEAR[d.trap], gift = d.trap === 'boost'; if (d.trap && !now.trap) buzz([30, 30, 30]); if (d.hits > (now.hits || 0)) buzz([60, 40, 120]);
+    if (!d.trap && d.wait) until = Date.now() + d.wait * 1000; gear.classList.toggle('full', !!g); gear.classList.toggle('gift', gift);
+    gear.querySelector('i').textContent = g ? g[0] : '⏳'; gear.querySelector('b').textContent = d.end ? 'Course finie' : !d.go ? 'Prépare tes pièges' : g ? g[1] : 'Prochain piège'; gear.querySelector('span').textContent = d.end || !d.go ? '' : g ? (gift ? 'Pour qui ?' : 'Sur qui ?') : `dans ${d.wait} s`; gear.querySelector('u').style.transform = `scaleX(${g ? 1 : d.rest ? 1 - Math.min(1, d.wait / d.rest) : 0})`;
+    all.forEach((b, i) => { const out = d.out?.includes(i), safe = !gift && d.safe?.includes(i), rk = (d.order?.indexOf(i) ?? -1) + 1; b.disabled = !g || out || safe || d.end; b.classList.toggle('safe', !!safe && !out); b.querySelector('em').textContent = out ? '🏁' : rk ? `${rk}${rk === 1 ? 'er' : 'e'}` : ''; });
+    box.querySelector('.tally').textContent = d.hits ? `${d.hits} touche${d.hits > 1 ? 's' : ''}` : ''; now = d;
+  };
+  drawKart(s.kart?.fan ? s.kart : { go: false });
+}
+
 // Course : le téléphone est une manette, l'image est sur la TV.
 function renderKart(s, center) {
-  if (!s.racing) return center('Course en cours', s.bet !== null && s.grid[s.bet] ? `Tu as misé sur ${esc(s.grid[s.bet].name)}. Encourage sur la TV !` : 'Regarde la TV, tu seras de la prochaine.');
-  app.innerHTML = '<div class="gamepad"><button class="side" data-d="-1" aria-label="Gauche"><i>◀</i></button><div class="mid"><b id="krank"></b><button id="kitem" aria-label="Lancer l’objet"><i></i><span></span></button><p id="kmsg"></p></div><button class="side" data-d="1" aria-label="Droite"><i>▶</i></button></div>';
-  const pad = $('.gamepad'), sides = [...pad.querySelectorAll('.side')]; let sent = 0, old = {}, keys = 0, beat = 0;
+  if (!s.racing) return renderFan(s);
+  const mine = ['#ff5a4f', '#45a6ff', '#ffcf3a', '#57d06a'][s.grid.findIndex(g => g.id === s.me.id)] || PLAYER_COLORS[0];
+  app.innerHTML = `<div class="gamepad" style="--me:${mine}"><button class="side" data-d="-1" aria-label="Gauche"><i>◀</i></button><div class="mid"><b id="krank"></b><button id="kitem" aria-label="Lancer l’objet devant"><i></i><span></span></button><button id="kback" aria-label="Lancer l’objet derrière"><i>⤵</i><span>Derrière</span></button><p id="kmsg"></p></div><button id="kdrift" aria-label="Déraper"><u></u><i>🔥</i><span>Dérape</span></button><button class="side" data-d="1" aria-label="Droite"><i>▶</i></button></div>`;
+  const pad = $('.gamepad'), sides = [...pad.querySelectorAll('.side')], grab = $('#kdrift'); let sent = 0, old = {}, keys = 0, beat = 0, sliding = false;
   const steer = d => { sides.forEach(b => b.classList.toggle('on', +b.dataset.d === d)); if (d !== sent) { answer({ d: sent = d }); beat = Date.now(); if (d) buzz(8); } };
-  const fire = () => { if (old.item) { answer({ item: true }); buzz(40); } };
+  const slide = on => { if (on === sliding) return; sliding = on; grab.classList.toggle('on', on); answer({ slide: on }); if (on) buzz(14); };
+  const fire = back => { if (old.item) { answer(back ? { back: true } : { item: true }); buzz(40); } };
   // On relit tous les doigts posés à chaque geste : un doigt « oublié » par le téléphone ne peut pas bloquer le volant.
-  const sideOf = (x, y) => { const el = document.elementFromPoint(x, y)?.closest?.('.side'); return el ? +el.dataset.d : 0; };
-  const touch = e => { e.preventDefault(); if (e.type === 'touchstart') for (const t of e.changedTouches) if (document.elementFromPoint(t.clientX, t.clientY)?.closest?.('#kitem')) fire(); let d = 0; for (const t of e.touches) d = sideOf(t.clientX, t.clientY) || d; steer(d); };
+  const under = (x, y, q) => document.elementFromPoint(x, y)?.closest?.(q), sideOf = (x, y) => { const el = under(x, y, '.side'); return el ? +el.dataset.d : 0; };
+  const touch = e => { e.preventDefault(); if (e.type === 'touchstart') for (const t of e.changedTouches) { if (under(t.clientX, t.clientY, '#kitem')) fire(); else if (under(t.clientX, t.clientY, '#kback')) fire(true); } let d = 0, g = false; for (const t of e.touches) { d = sideOf(t.clientX, t.clientY) || d; g ||= !!under(t.clientX, t.clientY, '#kdrift'); } steer(d); slide(g); };
   ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(n => pad.addEventListener(n, touch, { passive: false }));
   pad.oncontextmenu = e => e.preventDefault();
   // Souris et clavier, pour la manette ouverte sur un ordinateur
-  pad.onmousedown = e => (e.target.closest('#kitem') ? fire() : steer(sideOf(e.clientX, e.clientY)));
-  const up = () => steer(0), key = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); if (e.type === 'keydown') keys = d; else if (keys === d) keys = 0; steer(keys); } else if (e.key === ' ') { e.preventDefault(); if (e.type === 'keydown' && !e.repeat) fire(); } };
+  pad.onmousedown = e => (e.target.closest('#kitem') ? fire() : e.target.closest('#kback') ? fire(true) : e.target.closest('#kdrift') ? slide(true) : steer(sideOf(e.clientX, e.clientY)));
+  const up = () => { steer(0); slide(false); }, key = e => { if (e.key === 'Shift') return slide(e.type === 'keydown'); if (e.key === 'ArrowDown') { e.preventDefault(); if (e.type === 'keydown' && !e.repeat) fire(true); return; } const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); if (e.type === 'keydown') keys = d; else if (keys === d) keys = 0; steer(keys); } else if (e.key === ' ') { e.preventDefault(); if (e.type === 'keydown' && !e.repeat) fire(); } };
   const listen = [['mouseup', up], ['blur', up], ['keydown', key], ['keyup', key]]; listen.forEach(([n, f]) => addEventListener(n, f));
   stopMini = () => listen.forEach(([n, f]) => removeEventListener(n, f));
-  clock = setInterval(() => { if (Date.now() - beat > 250) { answer({ d: sent }); beat = Date.now(); } }, 250); // rattrape un message perdu
+  clock = setInterval(() => { if (Date.now() - beat > 250) { answer({ d: sent, slide: sliding }); beat = Date.now(); } }, 250); // rattrape un message perdu
   drawKart = d => {
     $('#krank').innerHTML = d.done ? `Arrivé ${d.rank}${d.rank === 1 ? 'er' : 'e'}` : `${d.rank}<small>${d.rank === 1 ? 'er' : 'e'}</small>`;
-    const it = $('#kitem'); it.classList.toggle('full', !!d.item); it.classList.toggle('roll', !!d.roll); it.querySelector('i').textContent = d.item ? ITEMS[d.item][0] + (d.n > 1 ? `×${d.n}` : '') : d.roll ? '…' : ''; it.querySelector('span').textContent = d.item ? ITEMS[d.item][1] : d.roll ? '' : 'Objet';
-    const by = s.racers?.[d.by]?.name;
+    const it = $('#kitem'); it.classList.toggle('full', !!d.item); it.classList.toggle('roll', !!d.roll); it.querySelector('i').textContent = d.item ? ITEMS[d.item][0] + (d.n > 1 ? `×${d.n}` : '') : d.roll ? '…' : ''; it.querySelector('span').textContent = d.item ? ITEMS[d.item][1] : d.roll ? '' : 'Objet'; $('#kback').classList.toggle('full', d.item === 'bomb' || d.item === 'missile'); grab.dataset.n = d.slide || 0;
+    const by = typeof d.by === 'string' ? d.by : s.racers?.[d.by]?.name;
     $('#kmsg').textContent = d.done ? 'Regarde la fin sur la TV' : !d.go ? 'Regarde la TV' : d.spin ? (by ? `${by} t’a eu !` : 'Aïe !') : d.star ? 'INVINCIBLE ! Fonce dedans !' : d.slow ? (by ? `Ralenti par ${by} !` : 'Ralenti…') : d.aim ? 'Un bouchon te poursuit !' : d.slide ? ['', 'Tu dérapes…', 'Turbo prêt : relâche !', 'Super turbo : relâche !'][d.slide] : '';
     pad.classList.toggle('hurt', !!d.spin); pad.classList.toggle('slowed', !!d.slow); pad.classList.toggle('starry', !!d.star); if (d.slow && !old.slow) buzz([40, 40, 40, 40]);
     if (d.slide > (old.slide || 0)) buzz(d.slide > 1 ? 45 : 12); if (d.spin && !old.spin) buzz([120, 60, 120]); if (d.item && !old.item) buzz(40); if (d.aim && !old.aim) buzz([40, 40, 40]); if (d.go && old.go === false) buzz(200);
@@ -302,30 +331,30 @@ function holdBomb(s) {
 // ----- Arènes : un joystick qui apparaît sous le pouce gauche, un gros bouton à droite -----
 function renderArena(s, center) {
   if (!s.racing) return center('Ça joue !', s.bet !== null && s.grid[s.bet] ? `Tu as misé sur ${esc(s.grid[s.bet].name)}. Encourage sur la TV !` : 'Regarde la TV, tu seras de la prochaine.');
-  const label = RULES[s.round.type][2];
-  app.innerHTML = `<div class="stickpad"><div class="zone"><p class="feutel"></p><div class="stick"><i></i></div></div><div class="right"><p id="amsg"></p><button id="act">${esc(label)}</button></div></div>`;
-  const pad = $('.stickpad'), zone = $('.zone'), stick = $('.stick'), knob = stick.firstElementChild, act = $('#act'); let x = 0, y = 0, b = false, sent = '', at = 0, id = null, o = null, old = {}; const keys = new Set();
-  const push = force => { const m = { x: Math.round(x * 25) / 25, y: Math.round(y * 25) / 25, b }, k = JSON.stringify(m), now = Date.now(); if (k === sent && !force) return; if (!force && now - at < 33) return; sent = k; at = now; answer(m); };
-  const set = on => { if (b === on) return; b = on; act.classList.toggle('on', b); if (b) buzz(12); push(true); };
+  const acts = PADS[s.round.type], mine = PLAYER_COLORS[Math.max(0, s.grid.findIndex(g => g.id === s.me.id)) % 10];
+  app.innerHTML = `<div class="stickpad n${acts.length}" style="--me:${mine}"><p id="amsg"></p><div class="zone"><p class="feutel"></p><div class="stick"><i></i></div></div><div class="right">${acts.map(([i, t], n) => `<button class="act a${n + 1}" id="${['act', 'act2', 'act3'][n]}" data-n="${n}"><u></u><i>${i}</i><span>${esc(t)}</span></button>`).join('')}</div></div>`;
+  const pad = $('.stickpad'), zone = $('.zone'), stick = $('.stick'), knob = stick.firstElementChild, act = $('#act'), all = [...pad.querySelectorAll('.act')], hold = [false, false, false]; let x = 0, y = 0, sent = '', at = 0, id = null, o = null, old = {}; const keys = new Set();
+  const push = force => { const m = { x: Math.round(x * 25) / 25, y: Math.round(y * 25) / 25, b: hold[0], c: hold[1], e: hold[2] }, k = JSON.stringify(m), now = Date.now(); if (k === sent && !force) return; if (!force && now - at < 33) return; sent = k; at = now; answer(m); };
+  const set = (on, n = 0) => { if (hold[n] === on || !all[n]) return; hold[n] = on; all[n].classList.toggle('on', on); if (on) buzz(all[n].classList.contains('wait') ? 4 : 14); push(true); }, each = f => all.forEach((_, n) => set(f(n), n));
   const home = () => { const r = zone.getBoundingClientRect(); stick.style.left = `${r.width / 2}px`; stick.style.top = `${r.height / 2}px`; knob.style.transform = ''; stick.classList.remove('on'); }; home();
   const R = 58, move = t => { let dx = t.clientX - o[0], dy = t.clientY - o[1]; const d = Math.hypot(dx, dy); if (d > R) { o[0] += dx / d * (d - R); o[1] += dy / d * (d - R); dx *= R / d; dy *= R / d; place(); } x = Math.abs(dx) < 7 && Math.abs(dy) < 7 ? 0 : dx / R; y = x === 0 && Math.abs(dy) < 7 ? 0 : dy / R; knob.style.transform = `translate(${dx}px, ${dy}px)`; push(); }, place = () => { const r = zone.getBoundingClientRect(); stick.style.left = `${o[0] - r.left}px`; stick.style.top = `${o[1] - r.top}px`; }, free = () => { id = null; x = y = 0; home(); push(true); };
   const touch = e => {
     e.preventDefault();
     if (e.type === 'touchstart') for (const t of e.changedTouches) if (id === null && t.target.closest?.('.zone')) { id = t.identifier; o = [t.clientX, t.clientY]; place(); stick.classList.add('on'); buzz(6); }
-    const l = [...e.touches], mine = l.find(t => t.identifier === id); if (mine) move(mine); else if (id !== null) free(); set(l.some(t => t.identifier !== id && t.target.closest?.('.right')));
+    const l = [...e.touches], mine = l.find(t => t.identifier === id); if (mine) move(mine); else if (id !== null) free(); each(n => l.some(t => t.identifier !== id && +document.elementFromPoint(t.clientX, t.clientY)?.closest?.('.act')?.dataset.n === n));
   };
   ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach(n => pad.addEventListener(n, touch, { passive: false })); pad.oncontextmenu = e => e.preventDefault();
   // Souris et clavier (flèches ou ZQSD, espace), pour la manette ouverte sur un ordinateur
-  let mouse = false; pad.onmousedown = e => { if (e.target.closest('.right')) return set(true); mouse = true; o = [e.clientX, e.clientY]; place(); stick.classList.add('on'); };
-  const mm = e => { if (mouse) move(e); }, mu = () => { if (mouse) { mouse = false; free(); } set(false); }, DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], q: [-1, 0], a: [-1, 0], d: [1, 0], z: [0, -1], w: [0, -1], s: [0, 1] };
-  const key = e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === ' ') { e.preventDefault(); return set(e.type === 'keydown'); } if (!DIR[k]) return; e.preventDefault(); keys[e.type === 'keydown' ? 'add' : 'delete'](k); x = y = 0; for (const q of keys) { x += DIR[q][0]; y += DIR[q][1]; } const n = Math.max(1, Math.hypot(x, y)); x /= n; y /= n; push(true); }, off = () => { keys.clear(); if (id === null) { x = y = 0; } set(false); push(true); };
+  let mouse = false; pad.onmousedown = e => { const a = e.target.closest('.act'); if (a) return set(true, +a.dataset.n); if (!e.target.closest('.zone')) return; mouse = true; o = [e.clientX, e.clientY]; place(); stick.classList.add('on'); };
+  const mm = e => { if (mouse) move(e); }, mu = () => { if (mouse) { mouse = false; free(); } each(() => false); }, DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], q: [-1, 0], a: [-1, 0], d: [1, 0], z: [0, -1], w: [0, -1], s: [0, 1] };
+  const key = e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === ' ') { e.preventDefault(); return set(e.type === 'keydown'); } if (k === 'Shift' || k === 'e') return set(e.type === 'keydown', 1); if (k === 'Control' || k === 'r') { e.preventDefault(); return set(e.type === 'keydown', 2); } if (!DIR[k]) return; e.preventDefault(); keys[e.type === 'keydown' ? 'add' : 'delete'](k); x = y = 0; for (const q of keys) { x += DIR[q][0]; y += DIR[q][1]; } const n = Math.max(1, Math.hypot(x, y)); x /= n; y /= n; push(true); }, off = () => { keys.clear(); if (id === null) { x = y = 0; } each(() => false); push(true); };
   const listen = [['mousemove', mm], ['mouseup', mu], ['keydown', key], ['keyup', key], ['blur', off], ['resize', () => id === null && home()]]; listen.forEach(([n, f]) => addEventListener(n, f)); stopMini = () => listen.forEach(([n, f]) => removeEventListener(n, f));
   clock = setInterval(() => push(Date.now() - at > 260), 30); // dernier état toujours transmis, même si un message se perd
   drawKart = d => {
     const hearts = d.lives !== null && d.lives !== undefined ? '♥'.repeat(Math.max(0, d.lives)) : d.hp !== null && d.hp !== undefined ? (d.hp > 9 ? `${d.hp} %` : '♥'.repeat(Math.max(0, d.hp))) : '', team = d.team === null || d.team === undefined ? '' : `<b class="t${d.team}">${['Bleu', 'Rouge'][d.team]}</b>`;
     $('#amsg').innerHTML = `${team}<span>${d.rank}${d.rank === 1 ? 'er' : 'e'}</span> ${d.done ? 'Terminé !' : d.out ? 'Éliminé' : d.wait ? 'Tu reviens…' : `${d.fx ? `<em class="fx">${FX[d.fx][0]} ${FX[d.fx][1]}</em>` : hearts}${d.hint && !d.fx ? ` <em>${esc(d.hint)}</em>` : ''}`}`; pad.classList.toggle('dead', !!d.out && !d.done);
     // Feu rouge, feu vert : tout l'écran prend la couleur du feu
-    pad.dataset.light = d.out || d.done ? '' : d.caught ? 'caught' : d.light || ''; $('.feutel').textContent = pad.dataset.light === 'caught' ? 'Tu as bougé' : d.done ? '' : d.why || ''; if (d.light && d.light !== old.light) buzz(d.light === 'green' ? 60 : d.light === 'orange' ? [50, 40, 50] : 220); act.classList.toggle('cool', !d.ready);
+    pad.dataset.light = d.out || d.done ? '' : d.caught ? 'caught' : d.light || ''; $('.feutel').textContent = pad.dataset.light === 'caught' ? 'Tu as bougé' : d.done ? '' : d.why || ''; if (d.light && d.light !== old.light) buzz(d.light === 'green' ? 60 : d.light === 'orange' ? [50, 40, 50] : 220); act.classList.toggle('cool', !d.ready); [[all[1], d.r2, d.m2, old.r2], [all[2], d.r3, d.m3, old.r3]].forEach(([el, r, m, was]) => { if (!el) return; el.classList.toggle('wait', r > 0); if (r > 0 && !(was > 0)) { el.style.setProperty('--t', `${r}s`); const u = el.firstElementChild; u.style.animation = 'none'; void u.offsetWidth; u.style.animation = ''; } if (!r && was > 0) buzz(10); });
     // Touché : l'écran rougit et le téléphone vibre fort ; j'ai touché : petite vibration et bouton qui s'allume
     const blink = (el, c) => { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); }; if (d.ouch > old.ouch) { blink(pad, 'ouch'); buzz(130); } if (d.hits > old.hits) { blink(act, 'touch'); buzz(22); }
     if (d.go && old.go === false) buzz(150); if (d.wait && !old.wait) buzz([160, 60, 160]); if (d.out && !old.out) buzz(500); if (d.hp < old.hp) buzz(90); if (d.fx && d.fx !== old.fx) buzz(d.fx === 'pompette' ? [70, 50, 70, 50, 70] : [40, 30, 90]); pad.classList.toggle('pompette', d.fx === 'pompette'); old = d;
@@ -387,7 +416,7 @@ function renderStage(s, top, center) {
   if (k === 'pick' && r.type === 'author') return people(`<p class="q">« ${esc(st.text)} »</p><p class="hint">${st.mine ? 'C’est ta réponse ! Vote au hasard pour brouiller les pistes.' : 'Qui a écrit ça ?'}</p>`);
   if (k === 'pick') return choose(`<p class="q">${esc(r.q)}</p>`, st.opts.map((o, i) => [i, o]));
   if (k === 'write') {
-    show(`<form class="estimate"><p class="q">${esc(r.q)}</p><label>${{ bluff: 'Ton mensonge crédible', punch: 'Ta punchline' }[r.type] || 'Ta réponse, anonyme pour l’instant'}<input id="val" maxlength="${r.type === 'bluff' ? 60 : 70}" autocomplete="off" required></label><button class="main">Envoyer</button></form>`);
+    show(`<form class="estimate"><p class="q">${esc(r.q)}</p><label>${{ bluff: 'Ton mensonge crédible', punch: mots('Ta fin de phrase', 'Ta punchline') }[r.type] || 'Ta réponse, anonyme pour l’instant'}<input id="val" maxlength="${r.type === 'bluff' ? 60 : 70}" autocomplete="off" required></label><button class="main">Envoyer</button></form>`);
     $('.estimate').onsubmit = e => { e.preventDefault(); const v = $('#val').value.trim(); if (v) answer(v); };
     $('#val').focus();
     return;

@@ -1,38 +1,39 @@
 // Outils partagés entre l'écran TV et les téléphones.
 const $ = s => document.querySelector(s);
+if (SOIR) document.body?.classList.add('soir');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = n => Number(n).toLocaleString('fr-FR');
 const amount = (n, unit) => (unit ? `${nf(n)} ${unit}` : String(n)); // sans unité = une année
 const secs = ms => (ms / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' s';
 const LETTERS = ['A', 'B', 'C', 'D'];
 const RULES = {
-  quiz: ['Quiz', 'Réponds juste, et vite.'],
-  estimate: ['Estimation', 'Le plus proche gagne.'],
-  vote: ['Vote', 'Vote pour quelqu’un. Le plus voté boit.'],
+  quiz: [mots('Culture générale', 'Quiz'), 'Réponds juste, et vite.'],
+  estimate: [mots('Au plus proche', 'Estimation'), 'Le plus proche gagne.'],
+  vote: ['Vote', mots('Vote pour quelqu’un.', 'Vote pour quelqu’un. Le plus voté boit.')],
   never: ['Je n’ai jamais', 'Si tu l’as déjà fait, tu bois. Sinon, savoure.'],
   split: ['Tu préfères ? 50/50', 'Écris la fin de la question avec deux choix. Tout le monde vote : plus c’est serré, plus tu gagnes. À nombre impair, une voix d’écart compte comme une égalité.'],
-  dilemma: ['Choisis ton camp', 'La majorité est tranquille, la minorité boit.'],
-  kart: ['Karts 3D', 'Tout se passe sur la TV. Ton téléphone est la manette : gauche, droite, et le bouton objet. Tiens les virages pour déraper : tu vas plus vite, tu gagnes des points, et un turbo part quand tu relâches.'],
+  dilemma: ['Choisis ton camp', mots('Chacun choisit son camp.', 'La majorité est tranquille, la minorité boit.')],
+  kart: ['Karts 3D', 'Tout se passe sur la TV. Gauche et droite pour tourner. Tiens « Dérape » dans les virages : le turbo se charge et part quand tu relâches. L’objet se lance devant, ou derrière toi.'],
   dino: ['Dino', 'Touche l’écran pour sauter. Reste appuyé pour sauter plus haut.'],
   fruit: ['Fruits tranchés', 'Glisse ton doigt sur les fruits. Trois bombes et c’est fini.'],
   rocket: ['Fusée', 'Touche l’écran pour monter et passe entre les obstacles.'],
   stack: ['La tour', 'Touche l’écran pour poser chaque bloc bien au-dessus du précédent.'],
   mole: ['Tape-taupe', 'Tape les taupes. Surtout pas les chats !'],
   count: ['Combien d’entre nous ?', 'Réponds en secret, puis devine le total. Personne ne saura qui a dit quoi.'],
-  bluff: ['Bluff', 'Invente une fausse réponse crédible, puis trouve la vraie parmi les mensonges.'],
+  bluff: mots(['Le vrai sens du mot', 'Invente une fausse définition crédible, puis trouve la vraie parmi les mensonges.'], ['Bluff', 'Invente une fausse réponse crédible, puis trouve la vraie parmi les mensonges.']),
   author: ['Qui l’a écrit ?', 'Chacun répond anonymement. À toi de démasquer les auteurs.'],
   spy: ['L’imposteur', 'Vous avez tous le même mot, sauf une personne qui ne le sait pas. Décrivez-le sans trop en dire.'],
   dare: ['Vérité ou action', 'Une personne sur la sellette. Le joker est toujours permis.'],
   seven: ['7 secondes', 'Trois réponses à voix haute en sept secondes. Le groupe juge.'],
   curse: ['Règle maudite', 'Elle s’applique pendant les trois prochaines épreuves.'],
   draw: ['Dessine, on devine', 'Un joueur dessine sur son téléphone. Les autres écrivent la réponse, le plus vite possible.'],
-  punch: ['Punchline', 'Écrivez la fin de la phrase. Les réponses s’affrontent, le groupe vote.'],
+  punch: [mots('Finis la phrase', 'Punchline'), 'Écrivez la fin de la phrase. Les réponses s’affrontent, le groupe vote.'],
   mime: ['Mime et imitations', '50 secondes pour faire deviner un maximum de mots, sans parler.'],
   bomb: ['Patate chaude', 'Touche les cinq cibles, puis refile la bombe à quelqu’un. Elle explose sans prévenir.'],
   snake: ['Serpent', 'Glisse le doigt pour tourner. Ne touche ni les bords ni ta queue.'],
   brick: ['Casse-briques', 'Glisse pour déplacer la raquette. Trois balles, pas une de plus.'],
-  catch: ['Attrape-bières', 'Attrape les bières et les cocktails. L’eau te fait perdre des points.'],
-  drunk: ['Marche droit', 'Il penche à gauche ? Touche à droite. Et inversement.'],
+  catch: mots(['Attrape-sirops', 'Attrape les sirops et les jus. L’eau te fait perdre des points.'], ['Attrape-bières', 'Attrape les bières et les cocktails. L’eau te fait perdre des points.']),
+  drunk: [mots('Funambule', 'Marche droit'), 'Il penche à gauche ? Touche à droite. Et inversement.'],
   jump: ['Saute-nuages', 'Glisse pour te diriger et grimpe le plus haut possible.'],
   hoops: ['Basket', 'Glisse vers le haut pour viser. Relâche pour tirer.'],
   sumo: ['Sumo', 'Charge les autres hors du ring, qui rétrécit. Plus on prend de coups, plus on vole loin !', 'Charger'],
@@ -40,7 +41,7 @@ const RULES = {
   tron: ['Tron', 'Ne touche aucune traînée. Enferme les autres. Trois manches. Le bouton accélère.', 'Turbo'],
   heli: ['Combat aérien', 'Vise avec le joystick, tiens le bouton pour tirer. Huit touches et c’est la chute.', 'Tirer'],
   hill: ['Roi de la colline', 'Reste seul dans la zone dorée. Elle se déplace et rétrécit. Le bouton charge.', 'Charger'],
-  zombie: ['Zombies', 'Tiens le bouton pour tirer. Douze balles, puis ça recharge. Trois cœurs.', 'Tirer'],
+  zombie: ['Nuit des squelettes', 'Tiens le bouton pour tirer. Douze balles, puis ça recharge. Trois cœurs.', 'Tirer'],
   derby: ['Destruction derby', 'Fonce dans les flancs des autres : chaque dégât compte. Épave ? Tu reviens. Le bouton : nitro.', 'Nitro'],
   jass: ['Jass', 'Le chibre à quatre, deux contre deux. Tes cartes sont sur ton téléphone. Le sept de carreau choisit l’atout.'],
   fall: ['Course folle', 'Suis les flèches sur les trois couloirs, jusqu’au damier. Le bouton saute. Une chute te ramène juste avant le trou.', 'Sauter'],
@@ -55,6 +56,15 @@ const RULES = {
   chrono: ['Chrono aveugle', 'Appuie pile au bon moment. Le compteur va disparaître.'],
 };
 
+// Les boutons de la manette, du plus gros au plus petit : [icône, mot court]
+const PADS = {
+  sumo: [['💥', 'Charge'], ['💨', 'Esquive']], light: [['⚡', 'Sprint'], ['✋', 'Pousse']], tron: [['⚡', 'Turbo'], ['🦘', 'Saut']], heli: [['🎯', 'Tir'], ['💨', 'Esquive'], ['🚀', 'Fusée']], hill: [['💥', 'Charge'], ['💨', 'Esquive']],
+  zombie: [['🏹', 'Tir'], ['🤸', 'Roulade'], ['🔄', 'Recharge']], derby: [['🔥', 'Nitro'], ['🌀', 'Frein à main']], fall: [['⬆️', 'Saut'], ['💨', 'Plongeon']], ice: [['⬆️', 'Saut'], ['✋', 'Pousse']], lava: [['⬆️', 'Saut'], ['✋', 'Pousse']],
+  foot: [['🔥', 'Turbo'], ['⚽', 'Tir'], ['🌀', 'Frein à main']], snakes: [['⚡', 'Turbo'], ['🛡️', 'Bouclier']], archer: [['🏹', 'Viser'], ['🤸', 'Roulade']],
+};
+for (const [k, t] of Object.entries({ sumo: 'Esquive : un bond à l’abri des charges.', light: 'Pousse : fais bouger les autres au rouge.', tron: 'Saut : passe par-dessus une traînée.', heli: 'Esquive, et une fusée qui suit sa cible.', hill: 'Esquive : un bond à l’abri des charges.', zombie: 'Roulade pour t’échapper, recharge quand tu veux.', derby: 'Frein à main : demi-tour sur place.', fall: 'Plongeon : un élan vers l’avant.', ice: 'Pousse : fais tomber les autres.', lava: 'Pousse : fais tomber les autres.', foot: 'Tir : frappe fort près du ballon.', snakes: 'Bouclier : une seconde à l’abri, contre trois anneaux.', archer: 'Roulade : évite les flèches.' })) RULES[k][1] += ' ' + t;
+const PLAYER_COLORS = ['#ff5a4f', '#45a6ff', '#ffcf3a', '#57d06a', '#b07bff', '#ff9a3c', '#2fd0c0', '#ff86b8', '#c2e04a', '#e2e6ec'];
+
 // Unité affichée pour les jeux à score : [singulier, pluriel]
 const UNITS = { snake: ['point', 'points'], brick: ['brique', 'briques'], catch: ['point', 'points'], drunk: ['seconde', 'secondes'], jump: ['étage', 'étages'], hoops: ['point', 'points'], dino: ['m', 'm'], fruit: ['point', 'points'], rocket: ['porte', 'portes'], stack: ['étage', 'étages'], mole: ['taupe', 'taupes'] };
 const scoreText = (type, n) => `${nf(n)} ${UNITS[type][n > 1 ? 1 : 0]}`;
@@ -66,16 +76,20 @@ const DUEL = {
   penalty: ['Tirs au but', 'Chacun tire et garde à tour de rôle.'],
   pong: ['Pong', 'Premier à trois points.'],
 };
-const FX = { abricotine: ['🍑', 'Abricotine : turbo !'], williamine: ['🍐', 'Williamine : tu es costaud !'], pompette: ['🥂', 'Pompette : ça tangue !'] };
-const ITEMS = { boost: ['🍑', 'Abricotine'], triple: ['🍐', 'Williamine'], star: ['🌿', 'Génépi'], magnet: ['🧀', 'Fil de raclette'], bomb: ['🥂', 'Verre de fendant'], missile: ['🍾', 'Bouchon'], banana: ['🍌', 'Banane'], beer: ['🍺', 'Flaque de bière'], snail: ['🥤', 'Menthe à l’eau'] };
+const FX = mots({ abricotine: ['🍑', 'Jus d’abricot : turbo !'], williamine: ['🍐', 'Jus de poire : tu es costaud !'], pompette: ['🌀', 'Tournis : ça tangue !'] }, { abricotine: ['🍑', 'Abricotine : turbo !'], williamine: ['🍐', 'Williamine : tu es costaud !'], pompette: ['🥂', 'Pompette : ça tangue !'] });
+const ITEMS = { ...mots({ boost: ['🍑', 'Jus d’abricot'], triple: ['🍐', 'Jus de poire'], star: ['🌼', 'Edelweiss'] }, { boost: ['🍑', 'Abricotine'], triple: ['🍐', 'Williamine'], star: ['🌿', 'Génépi'] }), magnet: ['🧀', 'Fil de raclette'], bomb: mots(['🍅', 'Tomate'], ['🥂', 'Verre de fendant']), missile: mots(['🌰', 'Châtaigne'], ['🍾', 'Bouchon']), banana: ['🍌', 'Banane'], beer: mots(['🍓', 'Flaque de sirop'], ['🍺', 'Flaque de bière']), snail: ['🥤', 'Menthe à l’eau'] };
 const HANDS = ['✊', '✋', '✌️'], SIDES = ['Gauche', 'Centre', 'Droite'];
 
+const CREWS = ['Bleus', 'Rouges'], crewOf = p => (p?.team === 0 || p?.team === 1 ? `crew${p.team}` : '');
+const seriesText = s => (s ? `Manche ${s.n}${s.wins.length ? ` · ${s.wins.slice(0, 5).map(w => `${esc(w.name)} ${w.n}`).join(' · ')}` : ''}` : '');
 const sipText = n => `${n} gorgée${n > 1 ? 's' : ''}`;
 
 const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
-  del(k) { try { localStorage.removeItem(k); } catch {} },
+  // Les deux versions ne partagent que le personnage, le volume et l'ambiance : ni scores, ni réglages, ni partie en cours
+  nom: k => (SOIR || ['profile', 'volume', 'arcadeMix'].includes(k) ? k : `gc.${k}`),
+  get(k) { try { return JSON.parse(localStorage.getItem(this.nom(k))); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(this.nom(k), JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(this.nom(k)); } catch {} },
 };
 
 // Connexion qui se rétablit toute seule (téléphone verrouillé, Wi-Fi coupé, serveur redémarré).
@@ -140,7 +154,7 @@ const EMOTES = [
   { id: 'robot', name: 'Robot', icon: '🤖', notes: [220, 330, 220, 440] }, { id: 'salto', name: 'Salto', icon: '🤸', notes: [440, 660, 880] },
   { id: 'toupie', name: 'Toupie', icon: '🌀', notes: [330, 392, 494, 587, 698] }, { id: 'moonwalk', name: 'Moonwalk', icon: '🌙', notes: [294, 349, 294, 440] },
   { id: 'pied', name: 'Coup de pied', icon: '🦵', notes: [247], hit: 480 }, { id: 'poireau', name: 'Coup de légume', icon: '🥕', notes: [262], hit: 560, prop: '🥕' },
-  { id: 'sante', name: 'Santé', icon: '🍻', notes: [659, 784, 988], prop: '🍺' }, { id: 'inerte', name: 'Inerte', icon: '💤', notes: [440, 330, 220, 147], prop: '💤' },
+  { id: 'sante', ...mots({ name: 'Bravo', icon: '👏', prop: '👏' }, { name: 'Santé', icon: '🍻', prop: '🍺' }), notes: [659, 784, 988] }, { id: 'inerte', name: mots('Dodo', 'Inerte'), icon: '💤', notes: [440, 330, 220, 147], prop: '💤' },
 ];
 function playEmote(el, id, side = 1, [x, y] = [0, 0]) {
   if (!el) return; clearTimeout(el.emote); el.querySelectorAll('.prop').forEach(p => p.remove()); el.className = el.className.replace(/ ?\bem(-\w+)?\b/g, ''); void el.offsetWidth;
@@ -189,7 +203,7 @@ function mountQuick(el, o) {
       <section><h3>Tous ensemble sur la TV</h3>${grid(o.catalog.minis.filter(m => m.maps))}</section>
       <section><h3>Chacun sur son téléphone</h3>${grid(o.catalog.minis.filter(m => !m.maps && !m.cards))}</section>
       ${!alone ? `<section><h3>Questions à la carte · une série</h3>${grid(o.catalog.cats.filter(c => !c.make).map(c => ({ ...c, id: 'cat/' + c.id, desc: c.count + ' cartes' })))}</section>
-      <section><h3>Caliente · niveau fixe</h3>${grid(SPICY.slice(1).map(([name,desc],i) => ({id:'hot'+(i+1),name,desc,icon:['🌶️','🔥','😈','🍑'][i]})))}</section>` : ''}
+      ${SOIR ? `<section><h3>Caliente · niveau fixe</h3>${grid(SPICY.slice(1).map(([name,desc],i) => ({id:'hot'+(i+1),name,desc,icon:['🌶️','🔥','😈','🍑'][i]})))}</section>` : ''}` : ''}
       <section><h3>Duels</h3>${alone ? '<p class="hint">Tu affrontes un robot. Les autres parient.</p>' : ''}${grid(o.catalog.duels)}</section></div>`;
   el.querySelector('.setup-body').scrollTop = scroll;
   if (!o.humans) el.querySelectorAll('.go').forEach(b => { b.disabled = true; });
@@ -216,14 +230,15 @@ function mountSetup(el, o) {
   const head = (t, key, items) => `<header><h3>${t}</h3><button type="button" class="link" data-all="${key}" data-ids="${items.map(i => i.id).join()}">${items.every(i => on(s[key], i.id)) ? 'Tout retirer' : 'Tout choisir'}</button></header>`;
   el.innerHTML = `<div class="setup-head"><h2>Tournoi</h2><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="setup-body">
-      <section><h3>Tout prêt pour le réveillon</h3><div class="seg">${[[36, 'La grande tournée', '36 épreuves, environ 1 heure'], [12, 'La prolongation', '12 épreuves, environ 20 minutes']].map(([n, t, d]) => `<button type="button" data-night="${n}" aria-pressed="${s.count === n && !!s.progressive && s.auto}"><b>${t}</b><small>${d}</small></button>`).join('')}</div></section>
+      <section><h3>${mots('Soirée toute prête', 'Tout prêt pour le réveillon')}</h3><div class="seg">${[[36, 'La grande tournée', '36 épreuves, environ 1 heure'], [12, 'La prolongation', '12 épreuves, environ 20 minutes']].map(([n, t, d]) => `<button type="button" data-night="${n}" aria-pressed="${s.count === n && !!s.progressive && s.auto}"><b>${t}</b><small>${d}</small></button>`).join('')}</div></section>
       <section><h3>Au programme</h3>${seg('mix', [['mix', 'Mélange', 'Jeux et questions'], ['minis', 'Jeux', 'Mini-jeux et duels'], ['questions', 'Questions', 'Uniquement']])}</section>
       ${s.mix !== 'questions' ? '<p class="hint">★ Touche l’étoile d’un jeu pour qu’il passe à coup sûr.</p>' : ''}
       ${o.humans === 1 ? `<section class="two"><div><h3>Robots</h3><div class="step-in"><button type="button" data-bots="-1" aria-label="Moins de robots" ${s.bots <= 0 ? 'disabled' : ''}>−</button><output>${s.bots}</output><button type="button" data-bots="1" aria-label="Plus de robots" ${s.bots >= 9 ? 'disabled' : ''}>+</button></div></div><div><h3>Leur niveau</h3>${seg('level', [[0, 'Facile'], [1, 'Moyen'], [2, 'Fort']])}</div></section>` : ''}
       ${s.mix === 'questions' ? '' : `<section>${head('Jeu de cartes', 'minis', o.catalog.minis.filter(m => m.cards))}${grid('minis', o.catalog.minis.filter(m => m.cards))}</section><section>${head('Tous ensemble sur la TV, map au hasard', 'minis', o.catalog.minis.filter(m => m.maps))}${grid('minis', o.catalog.minis.filter(m => m.maps))}</section><section>${head('Chacun sur son téléphone', 'minis', o.catalog.minis.filter(m => !m.maps && !m.cards))}${grid('minis', o.catalog.minis.filter(m => !m.maps && !m.cards))}</section><section>${head('Duels avec paris', 'duels', o.catalog.duels)}${grid('duels', o.catalog.duels)}</section>`}
       ${s.mix === 'minis' ? '' : `${s.mix === 'mix' && !s.cats.length && !s.spicy && !o.custom ? '<p class="hint">Aucune question choisie : il n’y aura que des jeux.</p>' : ''}<section>${head('À vous de créer', 'cats', o.catalog.cats.filter(c => c.make))}${grid('cats', o.catalog.cats.filter(c => c.make))}</section><section>${head('Questions', 'cats', o.catalog.cats.filter(c => !c.make))}${grid('cats', o.catalog.cats.filter(c => !c.make))}${o.onEdit ? `<button type="button" class="ghost" data-act="edit">✏️ Mes questions (${o.custom})</button>` : ''}</section>
-      <section><h3>Questions pimentées</h3>${seg('progressive', [[false, 'D’un coup', 'Le niveau choisi dès le début'], [true, 'Ça monte', 'Le plus cru à la fin']])}${seg('spicy', SPICY.map(([n, d], i) => [i, (i === 4 ? '🍑 ' : i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}
-      <section><h3>Mode à boire</h3>${seg('drink', [[true, '🍺 Avec', 'La minorité boit, la roue fait le reste'], [false, 'Sans', 'Juste des points']])}</section>
+      ${SOIR ? '' : `<section><h3>Difficulté du quiz</h3>${seg('spicy', [[0, 'Mélange', 'Un peu de tout'], [1, 'Facile', ''], [2, 'Moyen', ''], [3, 'Difficile', '']])}</section>`}${!SOIR ? '' : `<section><h3>Questions pimentées</h3>${seg('progressive', [[false, 'D’un coup', 'Le niveau choisi dès le début'], [true, 'Ça monte', 'Le plus cru à la fin']])}${seg('spicy', SPICY.map(([n, d], i) => [i, (i === 4 ? '🍑 ' : i ? '🌶️'.repeat(i) + ' ' : '') + n, d]))}</section>`}`}
+      ${SOIR ? `<section><h3>Mode à boire</h3>${seg('drink', [[true, '🍺 Avec', 'La minorité boit, la roue fait le reste'], [false, 'Sans', 'Juste des points']])}</section>` : ''}
+      <section><h3>Équipes</h3>${seg('teams', [[false, 'Chacun pour soi', 'Le classement habituel'], [true, '🔵 Bleus contre 🔴 Rouges', s.drink ? 'Le camp qui perd boit, dès 4 joueurs' : 'Deux camps, dès 4 joueurs']])}</section>
       <section class="two"><div><h3>Nombre d’épreuves</h3><div class="step-in"><button type="button" data-step="-3" aria-label="Moins">−</button><output>${s.count}</output><button type="button" data-step="3" aria-label="Plus">+</button></div></div>
         <div><h3>Rythme</h3>${seg('auto', [[false, 'Manuel', 'Le meneur avance'], [true, 'Auto', 'Tout s’enchaîne']])}</div></section>
     </div>
@@ -234,6 +249,7 @@ function mountSetup(el, o) {
     const list = b.closest('[data-list]')?.dataset.list, key = b.closest('[data-key]')?.dataset.key;
     const pin = e.target.closest('[data-star]')?.dataset.star; if (pin) return o.onChange({ favorites: fav.includes(pin) ? fav.filter(x => x !== pin) : [...fav, pin] });
     if (b.dataset.night) {
+      if (!SOIR) return o.onChange({ count: Number(b.dataset.night), mix: 'mix', auto: true, progressive: true, spicy: 3, cats: o.catalog.cats.map(c => c.id), minis: o.catalog.minis.filter(m => !m.cards).map(m => m.id), duels: o.catalog.duels.map(d => d.id) });
       if (!adults()) return;
       return o.onChange({count:Number(b.dataset.night), mix:'mix', auto:true, progressive:true, spicy:Math.max(2, s.spicy),
         cats:['split','nouvelan','imposteur','combien','auteur','punch','bluff','dessin','mime','sept'],
@@ -242,7 +258,8 @@ function mountSetup(el, o) {
     if (list) o.onChange({ [list]: on(s[list], b.dataset.id) ? s[list].filter(x => x !== b.dataset.id) : [...s[list], b.dataset.id] });
     else if (key) {
       const v = JSON.parse(b.dataset.v);
-      if (key === 'spicy' && v && !adults()) return;
+      if (SOIR && key === 'spicy' && v && !adults()) return;
+      if (!SOIR && key === 'spicy') return o.onChange({ spicy: v, progressive: false });
       o.onChange({ [key]: v });
     } else if (b.dataset.all) { const k = b.dataset.all, ids = b.dataset.ids.split(','), rest = s[k].filter(x => !ids.includes(x)); o.onChange({ [k]: ids.every(x => s[k].includes(x)) ? rest : [...rest, ...ids] }); }
     else if (b.dataset.bots) o.onChange({ bots: Math.min(9, Math.max(0, s.bots + Number(b.dataset.bots))) });

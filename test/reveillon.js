@@ -76,7 +76,7 @@ async function party(){
  const n=Number(process.argv[2]),port=5280+n;
  await boot(port,35);
  let screen;
- const tv=client(port,{t:'tv',key:KEY},(m,c)=>{(screen ||= tvRace(c.send)).on(m)});
+ const tv=client(port,{t:'tv',soir:true,key:KEY},(m,c)=>{(screen ||= tvRace(c.send)).on(m)});
  await until(()=>tv.last.welcome,'TV');
  const code=tv.last.welcome.code;
  const bots=Array.from({length:n},(_,i)=>bot(i,{t:'join',code,name:'J'+i},port));

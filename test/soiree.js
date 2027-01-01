@@ -8,7 +8,7 @@ const until = async (f, what, ms = 60000) => { const end = Date.now() + ms; whil
 const QUESTIONS = ['vote', 'never', 'dilemma', 'quiz', 'count', 'author', 'bluff', 'dare', 'seven', 'curse', 'spy', 'draw', 'mime', 'punch'];
 const doses = new Set(), night = async (name, settings) => {
   const types = new Map(), sips = new Set(); let chosen = 0, answered = 0, final = null;
-  const tv = client({ t: 'tv', key: name.repeat(32).slice(0, 32) }, m => {
+  const tv = client({ t: 'tv', soir: true, key: name.repeat(32).slice(0, 32) }, m => {
     if (m.round) { const e = types.get(m.idx) || { type: m.round.type }; types.set(m.idx, e); if (m.phase === 'reveal') e.rows = m.result.rows; }
     if (m.phase === 'drinks' && m.bar.step === 'pour') { const { n, text, ids } = m.bar; assert([0, 1, 2, 3, 'sec'].includes(n), `nombre de gorgées impossible : ${n}`); if (n && ids.length) { assert(text.includes(n === 'sec' ? 'cul sec' : `${n} gorgée`), `${n} mais « ${text} »`); doses.add(n); } }
     if (m.phase === 'drinks') { if (m.bar.step === 'pour' && m.bar.n) m.bar.ids.forEach(id => sips.add(m.players.find(p => p.id === id)?.bot ? 'robot' : 'moi')); if (m.bar.step === 'choose') chosen++; }

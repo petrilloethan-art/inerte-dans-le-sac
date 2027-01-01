@@ -78,7 +78,7 @@ const GAMES = [
 async function fullGame(v) {
   const G = GAMES[v], port = (Number(process.argv[2]) || 4100) + 1 + v * 2; await boot(port, 30);
   const types = new Set();
-  let screen; const tv = client(port, { t: 'tv', key: KEY }, (m, c) => {
+  let screen; const tv = client(port, { t: 'tv', soir: true, key: KEY }, (m, c) => {
     (screen ||= tvRace(c.send)).on(m);
     if (m.t === 'state' && m.round) types.add(m.round.type);
     if (m.t === 'state' && m.phase === 'play') assert(m.result === null, 'résultat divulgué');
@@ -133,7 +133,7 @@ async function fullGame(v) {
 
 async function restartAndMidnight() {
   const port = (Number(process.argv[2]) || 4100) + 2; let srv = await boot(port, 10);
-  const tv = client(port, { t: 'tv', key: KEY });
+  const tv = client(port, { t: 'tv', soir: true, key: KEY });
   await until(() => tv.last.welcome, 'accueil TV');
   const code = tv.last.welcome.code;
   const a = bot(1, { t: 'join', code, name: 'Ana' }, port); await until(() => a.last.state, 'Ana');
@@ -154,13 +154,13 @@ async function restartAndMidnight() {
   const snapshot = tv.last.snapshot.data, score = tv.last.state.players[0].score;
   srv.kill(); await new Promise(r => srv.once('exit', r));
   srv = await boot(port, 10);
-  const tv2 = client(port, { t: 'tv', key: KEY, code, snapshot });
+  const tv2 = client(port, { t: 'tv', soir: true, key: KEY, code, snapshot });
   await until(() => tv2.last.state, 'TV restaurée');
   assert.equal(tv2.last.welcome.code, code); assert.equal(tv2.last.state.players[0].score, score);
   const a2 = bot(1, { t: 'join', code, token: a.last.joined.token }, port);
   await until(() => a2.last.state, 'Ana revient'); assert.equal(a2.last.state.me.name, 'Ana');
   tv2.send({ t: 'next', seen: 'scores0' }); await until(() => tv2.last.state.phase === 'reveal' && tv2.last.state.idx === 1, 'la partie continue');
-  const thief = client(port, { t: 'tv', key: 'x'.repeat(32), code });
+  const thief = client(port, { t: 'tv', soir: true, key: 'x'.repeat(32), code });
   await until(() => thief.last.welcome, 'autre TV'); assert.notEqual(thief.last.welcome.code, code, 'partie protégée');
   console.log('OK chef, minuit, redémarrage du serveur, reconnexion');
 }

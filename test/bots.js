@@ -17,7 +17,7 @@ for (let i = 0; i < Math.min(19, n); i++) {
     if (st.stage === 'word') { if (mine) answer(Math.floor(Math.random() * 3), 2500); return true; }
     if (st.stage === 'paint') {
       clearInterval(taps); if (mine) { let a = 0, x = 500, y = 500; taps = setInterval(() => { const s = [Math.floor(a / 25) % 9, 12, x, y]; for (let q = 0; q < 6; q++) { a++; x = 500 + Math.cos(a / 6) * (120 + a); y = 480 + Math.sin(a / 6) * (90 + a * 0.8); if (a > 320) a = 0; s.push(Math.round(x), Math.round(y)); } send({ t: 'ink', s }); }, 90); }
-      else taps = setInterval(() => { if (Math.random() < 0.25) answer(pickOne(['une licorne', 'un kebab', 'mon ex', 'une patate', 'le Cervin', 'un slip', 'aucune idée', 'une vache', 'ta mère']), 0); }, 1500); return true;
+      else taps = setInterval(() => { if (Math.random() < 0.25) answer(pickOne(['une licorne', 'un kebab', 'une patate', 'le Cervin', 'aucune idée', 'une vache', 'un parapluie']), 0); }, 1500); return true;
     }
     if (st.stage === 'pairWrite') { answer(pickOne([['blonde', 'brune'], ['riche et chiante', 'drôle et fauchée'], ['à Zermatt', 'à Verbier'], ['muette', 'sourde'], ['ta prof de sport', 'ta boulangère'], ['plus jamais de fromage', 'plus jamais de bière'], ['avec un tracteur', 'sans permis']]), 2000 + Math.random() * 6000); return true; }
     if (st.stage === 'pairVote') { answer({ n: st.n, choice: Math.round(Math.random()) }, 800 + Math.random() * 4000); return true; }
@@ -30,7 +30,9 @@ for (let i = 0; i < Math.min(19, n); i++) {
   const answer = (v, ms) => setTimeout(() => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'answer', v })), ms);
   ws.on('open', () => ws.send(JSON.stringify({ t: 'join', code, name: names[i], look: { ride: i % 5, rideC: i * 3 % 10, wheels: i * 2 % 5, held: i % 11, hat: i * 5 % 9, hatC: i % 10, glasses: i * 7 % 6, glassesC: i * 3 % 10, top: i % 7, topC: i * 3 % 10, pants: i % 6, pantsC: (i * 7 + 5) % 10, shoes: i % 5, shoesC: i * 9 % 10, hair: i * 4 % 7, hairC: i % 8, face: i % 5, skin: i * 5 % 6 } })));
   ws.on('message', d => {
-    const m = JSON.parse(d); if (m.t !== 'state') return;
+    const m = JSON.parse(d);
+    if (m.t === 'dash' && m.d.fan && m.d.trap && !m.d.end) { const l = m.d.order.filter(k => !m.d.out.includes(k) && !m.d.safe.includes(k)); if (l.length) answer({ throw: pickOne(l) }, 600 + Math.random() * 1800); return; } // spectateur d'une course
+    if (m.t !== 'state') return;
     if (m.phase === 'drinks' && m.bar?.step === 'choose' && m.options && m.bar.no !== chosen) { chosen = m.bar.no; setTimeout(() => ws.send(JSON.stringify({ t: 'someone', id: m.options[Math.floor(Math.random() * m.options.length)].id })), 2500 + Math.random() * 2500); }
     if (m.phase === 'bet' && m.grid && !m.racing && m.bet === null) setTimeout(() => ws.send(JSON.stringify({ t: 'bet', v: Math.floor(Math.random() * m.grid.length) })), 1000 + Math.random() * 4000);
     if (m.phase === 'bet' && m.duel && m.duel.side < 0 && m.duel.bet === null) setTimeout(() => ws.send(JSON.stringify({ t: 'bet', v: Math.random() < 0.6 ? 0 : 1 })), 1000 + Math.random() * 5000);
@@ -42,9 +44,9 @@ for (let i = 0; i < Math.min(19, n); i++) {
       return;
     }
     // Aux karts, le faux joueur garde le milieu de la route grâce à l'aide à la conduite, avec quelques coups de volant.
-    if (m.phase === 'play' && m.round.type === 'kart') { if (m.racing && seen !== 'kart') { seen = 'kart'; clearInterval(taps); taps = setInterval(() => { answer({ d: [-1, 0, 0, 0, 1][Math.floor(Math.random() * 5)] }, 0); if (Math.random() < 0.15) answer({ item: true }, 0); }, 250); } return; }
+    if (m.phase === 'play' && m.round.type === 'kart') { if (m.racing && seen !== 'kart') { seen = 'kart'; clearInterval(taps); taps = setInterval(() => { answer({ d: [-1, 0, 0, 0, 1][Math.floor(Math.random() * 5)] }, 0); if (Math.random() < 0.15) answer(Math.random() < 0.3 ? { back: true } : { item: true }, 0); if (Math.random() < 0.3) answer({ slide: Math.random() < 0.5 }, 0); }, 250); } return; }
     // Arènes : il court un peu partout et appuie au hasard.
-    if (m.phase === 'play' && m.grid) { if (m.racing && seen !== 'arene') { seen = 'arene'; clearInterval(taps); taps = setInterval(() => { const a = Math.random() * 6.3; answer({ x: Math.cos(a), y: Math.sin(a), b: Math.random() < 0.5 }, 0); }, 450); } return; }
+    if (m.phase === 'play' && m.grid) { if (m.racing && seen !== 'arene') { seen = 'arene'; clearInterval(taps); taps = setInterval(() => { const a = Math.random() * 6.3; answer({ x: Math.cos(a), y: Math.sin(a), b: Math.random() < 0.5, c: Math.random() < 0.2, e: Math.random() < 0.2 }, 0); }, 450); } return; }
     if (m.phase !== 'play') { clearInterval(taps); seen = ''; return; }
     const k = [m.idx, m.go, m.st?.stage, m.st?.n, m.st?.holder, m.st?.i].join('|'); if (k === seen) return; seen = k;
     const r = m.round, late = 1500 + Math.random() * 6000;

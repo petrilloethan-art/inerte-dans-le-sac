@@ -1,15 +1,18 @@
 // Mini-jeux joués sur chaque téléphone. Même « graine » pour tous : chacun affronte le même parcours.
 // Repère logique : 360 de large, hauteur selon l'écran.
 (function (root) {
-const INK = '#1a1230';
+const INK = '#1a1230', choix = (normale, soir) => (root.JEU?.soir ? soir : normale);
 const TAU = Math.PI * 2;
 const rng = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- Dessin ----------
 function box(g, x, y, w, h, r, fill, line = 3) {
+  const relief = line && w > 16 && h > 8; // ombre dessous, reflet dessus : l'objet sort de l'écran
+  if (relief) { g.fillStyle = 'rgba(12,8,36,.28)'; g.beginPath(); g.roundRect(x + 2, y + 5, w, h, r); g.fill(); }
   g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill();
-  if (line) { g.lineWidth = line; g.strokeStyle = INK; g.stroke(); }
+  if (relief) { g.fillStyle = 'rgba(0,0,0,.13)'; g.beginPath(); g.roundRect(x, y + h * 0.62, w, h * 0.38, r); g.fill(); g.fillStyle = 'rgba(255,255,255,.32)'; g.beginPath(); g.roundRect(x + 4, y + 3, w - 8, Math.max(3, h * 0.2), Math.min(r, h * 0.1)); g.fill(); }
+  if (line) { g.beginPath(); g.roundRect(x, y, w, h, r); g.lineWidth = line; g.strokeStyle = INK; g.stroke(); }
 }
 function disc(g, x, y, r, fill, line = 3) {
   g.beginPath(); g.arc(x, y, Math.max(0, r), 0, TAU); g.fillStyle = fill; g.fill();
@@ -24,7 +27,8 @@ function text(g, s, x, y, size, fill = '#fff6df', align = 'center', outline = tr
   if (outline) { g.lineWidth = size / 5; g.lineJoin = 'round'; g.strokeStyle = INK; g.strokeText(s, x, y, width); }
   g.fillStyle = fill; g.fillText(s, x, y, width);
 }
-function sky(g, W, H, a, b) { const l = g.createLinearGradient(0, 0, 0, H); l.addColorStop(0, a); l.addColorStop(1, b); g.fillStyle = l; g.fillRect(0, 0, W, H); }
+function sky(g, W, H, a, b) { const l = g.createLinearGradient(0, 0, 0, H); l.addColorStop(0, a); l.addColorStop(1, b); g.fillStyle = l; g.fillRect(0, 0, W, H); // des lueurs qui flottent doucement : le fond n'est jamais figé
+  const t = typeof performance === 'undefined' ? 0 : performance.now() / 1000; for (let i = 0; i < 12; i++) { const s = 8 + (i * 37) % 26, x = ((i * 97 + t * (4 + i % 5) * 2.4) % (W + 80)) - 40, y = (i * 61) % (H * 0.8) + Math.sin(t * 0.7 + i) * 12; g.fillStyle = `rgba(255,255,255,${0.035 + (i % 3) * 0.02})`; g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill(); } }
 
 // ---------- Jeux ----------
 const GAMES = {
@@ -268,7 +272,7 @@ const GAMES = {
       draw(g) {
         sky(g, W, H, '#1d3b2f', '#0f221b'); box(g, X0 - 5, Y0 - 5, N * C + 10, M * C + 10, 10, '#28513f', 4);
         for (let y = 0; y < M; y++) for (let x = y % 2; x < N; x += 2) { g.fillStyle = '#ffffff0a'; g.fillRect(X0 + x * C, Y0 + y * C, C, C); }
-        const fx = X0 + food[0] * C + C / 2, fy = Y0 + food[1] * C + C / 2, k = 1 + Math.sin(t * 7) * 0.08; if (bonus) text(g, '🍺', fx, fy + 1, 23 * k, '#fff', 'center', false); else { disc(g, fx, fy + 1, 9 * k, '#ff5d52', 2.5); poly(g, [[fx, fy - 8], [fx + 8, fy - 14], [fx + 3, fy - 6]], '#5ed16a', 2); }
+        const fx = X0 + food[0] * C + C / 2, fy = Y0 + food[1] * C + C / 2, k = 1 + Math.sin(t * 7) * 0.08; if (bonus) text(g, choix('🧀', '🍺'), fx, fy + 1, 23 * k, '#fff', 'center', false); else { disc(g, fx, fy + 1, 9 * k, '#ff5d52', 2.5); poly(g, [[fx, fy - 8], [fx + 8, fy - 14], [fx + 3, fy - 6]], '#5ed16a', 2); }
         for (const r of rocks) { box(g, X0 + r[0] * C + 1, Y0 + r[1] * C + 1, C - 2, C - 2, 5, '#8a8f94', 2.5); g.fillStyle = '#fff4'; g.fillRect(X0 + r[0] * C + 5, Y0 + r[1] * C + 5, 8, 4); }
         body.forEach((b, i) => { const x = X0 + b[0] * C, y = Y0 + b[1] * C; box(g, x + 1, y + 1, C - 2, C - 2, 8, dead ? '#7d8b80' : i ? (i % 2 ? '#7ddc84' : '#5ed16a') : '#a6f0a0', 2.5); });
         const [hx, hy] = body[0], x = X0 + hx * C + C / 2, y = Y0 + hy * C + C / 2; for (const e of [-1, 1]) { const ex = x + dir[0] * 4 - dir[1] * 5 * e, ey = y + dir[1] * 4 + dir[0] * 5 * e; disc(g, ex, ey, 3.6, '#fff', 1.5); disc(g, ex + dir[0], ey + dir[1], 1.6, INK, 0); }
@@ -308,18 +312,18 @@ const GAMES = {
   },
 
   catch({ W, H, rnd, score, burst, pop }) {
-    const PY = H - 96, K = [['🍺', 1], ['🍺', 1], ['🍺', 1], ['🥂', 2], ['🍾', 4], ['💧', -3], ['🥤', -3]]; let px = W / 2, fall = [], next = 0.4, t = 0, n = 0, shake = 0, lean = 0;
+    const PY = H - 96, K = choix([['🧃', 1], ['🧃', 1], ['🧃', 1], ['🍑', 2], ['🍓', 4], ['💧', -3], ['🧊', -3]], [['🍺', 1], ['🍺', 1], ['🍺', 1], ['🥂', 2], ['🍾', 4], ['💧', -3], ['🥤', -3]]); let px = W / 2, fall = [], next = 0.4, t = 0, n = 0, shake = 0, lean = 0;
     return {
       update(dt) {
         t += dt; shake = Math.max(0, shake - dt); lean *= 1 - Math.min(1, dt * 7);
         if ((next -= dt) <= 0) { const r = rnd(), k = K[r < 0.4 ? 0 : r < 0.53 ? 3 : r < 0.58 ? 4 : r < 0.79 ? 5 : 6]; fall.push({ x: 34 + rnd() * (W - 68), y: 50, v: 235 + t * 8 + rnd() * 130, k, a: rnd() * 6, w: rnd() * 40 }); next = Math.max(0.22, 0.56 - t * 0.011); }
-        for (const f of fall) { f.y += f.v * dt; f.a += dt * 2; const x = f.x + Math.sin(f.a) * f.w * 0.5; if (f.y > PY - 16 && f.y < PY + 12 && Math.abs(x - px) < 44) { f.y = H * 2; n = Math.max(0, n + f.k[1]); score(n, true); if (f.k[1] > 0) { burst(x, PY - 14, '#ffd23f'); if (f.k[1] > 1) pop(`+${f.k[1]}`, x, PY - 50); } else { shake = 0.4; pop(f.k[0] === '🥤' ? 'Menthe à l’eau… −3' : 'Beurk, de l’eau !', x, PY - 50); } } }
+        for (const f of fall) { f.y += f.v * dt; f.a += dt * 2; const x = f.x + Math.sin(f.a) * f.w * 0.5; if (f.y > PY - 16 && f.y < PY + 12 && Math.abs(x - px) < 44) { f.y = H * 2; n = Math.max(0, n + f.k[1]); score(n, true); if (f.k[1] > 0) { burst(x, PY - 14, '#ffd23f'); if (f.k[1] > 1) pop(`+${f.k[1]}`, x, PY - 50); } else { shake = 0.4; pop(f.k[0] === '🥤' ? 'Menthe à l’eau… −3' : f.k[0] === '🧊' ? 'Un glaçon… −3' : 'Beurk, de l’eau !', x, PY - 50); } } }
         fall = fall.filter(f => f.y < H + 30);
       },
       draw(g) {
         sky(g, W, H, '#4a2a3c', '#241621'); g.fillStyle = '#6b4327'; g.fillRect(0, H - 40, W, 40); g.fillStyle = '#8a5a35'; g.fillRect(0, H - 44, W, 7); for (let i = 0; i < 6; i++) box(g, 14 + i * 60, 52, 34, 7, 3, '#5d3b4c', 0);
         for (const f of fall) { g.save(); g.translate(f.x + Math.sin(f.a) * f.w * 0.5, f.y); g.rotate(Math.sin(f.a) * 0.25); text(g, f.k[0], 0, 0, 36, '#fff', 'center', false); g.restore(); }
-        g.save(); g.translate(px + (shake ? Math.sin(shake * 70) * 6 : 0), PY); g.rotate(clamp(lean, -0.25, 0.25)); box(g, -44, 0, 88, 11, 5, '#c9d0e4'); box(g, -8, 11, 16, 42, 6, '#f7c79c'); text(g, '🍻', 0, -14, 25, '#fff', 'center', false); g.restore(); if (t < 2.5) text(g, 'Glisse le plateau', W / 2, H * 0.5, 26);
+        g.save(); g.translate(px + (shake ? Math.sin(shake * 70) * 6 : 0), PY); g.rotate(clamp(lean, -0.25, 0.25)); box(g, -44, 0, 88, 11, 5, '#c9d0e4'); box(g, -8, 11, 16, 42, 6, '#f7c79c'); text(g, choix('🧃', '🍻'), 0, -14, 25, '#fff', 'center', false); g.restore(); if (t < 2.5) text(g, 'Glisse le plateau', W / 2, H * 0.5, 26);
       },
       peek: () => ({ px, best: fall.filter(f => f.k[1] > 0 && f.y < PY).sort((a, b) => b.y - a.y)[0] }),
       down(x) { px = clamp(x, 40, W - 40); }, move(x) { lean += (x - px) * 0.012; px = clamp(x, 40, W - 40); },
@@ -339,8 +343,8 @@ const GAMES = {
         sky(g, W, H, '#141a3a', '#3a2a5c'); disc(g, W * 0.8, 120, 30, '#fff1b8', 0); for (let i = 0; i < 6; i++) { const x = ((i * 90 - walk * 16) % (W + 120) + W + 120) % (W + 120) - 60; box(g, x, H * 0.36 + (i % 3) * 22, 66, H, 3, i % 2 ? '#221c46' : '#2a2252', 0); for (let k = 0; k < 5; k++) { g.fillStyle = (i + k) % 3 ? '#ffd97a55' : '#0003'; g.fillRect(x + 12 + (k % 2) * 26, H * 0.4 + (i % 3) * 22 + k * 24, 13, 13); } }
         g.fillStyle = '#4d4a66'; g.fillRect(0, H * 0.78, W, H); g.fillStyle = '#ffd97a'; for (let i = 0; i < 6; i++) g.fillRect(((i * 80 - walk * 60) % (W + 80) + W + 80) % (W + 80) - 40, H * 0.85, 42, 7);
         g.save(); g.translate(W / 2, H * 0.79); g.rotate(a); const s = Math.sin(walk) * 14; g.lineCap = 'round'; g.strokeStyle = INK; for (const [w, c] of [[17, INK], [11, '#3f8cff']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(0, -70); g.lineTo(s, 0); g.moveTo(0, -70); g.lineTo(-s, 0); g.stroke(); }
-        box(g, -24, -140, 48, 76, 18, '#ff5d52'); for (const e of [-1, 1]) { for (const [w, c] of [[15, INK], [9, '#f7c79c']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(e * 20, -124); g.lineTo(e * 58, -124 + a * e * 60 - 12); g.stroke(); } } text(g, '🍺', 66, -138 + a * 60, 30, '#fff', 'center', false);
-        disc(g, 0, -168, 29, '#f7c79c'); for (const e of [-1, 1]) { text(g, dead ? '×' : '@', e * 11, -172, 15, INK, 'center', false); } g.lineWidth = 3; g.strokeStyle = INK; g.beginPath(); g.arc(3, -156, 7, 0.2, 2.6); g.stroke(); disc(g, 0, -164, 5, '#ff8a80', 2); g.restore();
+        box(g, -24, -140, 48, 76, 18, '#ff5d52'); for (const e of [-1, 1]) { for (const [w, c] of [[15, INK], [9, '#f7c79c']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(e * 20, -124); g.lineTo(e * 58, -124 + a * e * 60 - 12); g.stroke(); } } text(g, choix('☂️', '🍺'), 66, -138 + a * 60, 30, '#fff', 'center', false);
+        disc(g, 0, -168, 29, '#f7c79c'); for (const e of [-1, 1]) { text(g, dead ? '×' : choix('•', '@'), e * 11, -172, 15, INK, 'center', false); } g.lineWidth = 3; g.strokeStyle = INK; g.beginPath(); g.arc(3, -156, 7, 0.2, 2.6); g.stroke(); disc(g, 0, -164, 5, '#ff8a80', 2); g.restore();
         for (const [e, c] of [[-1, '◀'], [1, '▶']]) { g.globalAlpha = push === e ? 1 : 0.4; text(g, c, W / 2 + e * 130, H * 0.92, 44); g.globalAlpha = 1; } if (t < 3) text(g, 'Touche à droite s’il tombe à gauche', W / 2, H * 0.24, 20);
       },
       peek: () => ({ a, va }), down(x) { push = x < W / 2 ? -1 : 1; }, move(x) { if (push) push = x < W / 2 ? -1 : 1; }, up() { push = 0; },
@@ -423,7 +427,7 @@ function start(canvas, type, { seed, duration, score, over, rank }) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); acc += dt; last = now; bump = Math.max(0, bump - dt * 4); shake = Math.max(0, shake - dt * 3); moved = Math.max(0, moved - dt);
     while (acc >= 1 / 120) { if (now < end) game.update(1 / 120); acc -= 1 / 120; } // pas fixe : même jeu sur tous les écrans
-    const j = shake * shake * 5; g.setTransform(k, 0, 0, k, (Math.random() - 0.5) * j * k, (Math.random() - 0.5) * j * k); game.draw(g); g.setTransform(k, 0, 0, k, 0, 0);
+    const j = shake * shake * 5; g.setTransform(k, 0, 0, k, (Math.random() - 0.5) * j * k, (Math.random() - 0.5) * j * k); if (bump > 0) { const z = 1 + bump * 0.018; g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2); } game.draw(g); g.setTransform(k, 0, 0, k, 0, 0);
     const sec = Math.max(0, Math.ceil((end - now) / 1000)), hot = rush() && sec > 0 && !game.done, beat = 1 - ((end - now) % 1000) / 1000;
     if (hot) { g.strokeStyle = `rgba(255,120,60,${0.9 - beat * 0.6})`; g.lineWidth = 12; g.strokeRect(0, 0, W, H); }
     text(g, String(sum), 18, 40, 38 + bump * 8, bump > 0.3 ? '#ffd23f' : '#fff', 'left', true, 80); text(g, String(sec), W - 18, 40, hot ? 34 + (1 - beat) * 12 : 32, hot ? '#ff7a5a' : '#ffd23f', 'right');

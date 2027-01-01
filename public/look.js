@@ -1,5 +1,7 @@
 // Personnages : chaque tenue est une petite liste de nombres, dessinée en SVG.
-const COLORS = ['#c65b4e', '#d58a45', '#dfb757', '#86a673', '#4f938b', '#5587ab', '#83709f', '#c98f9d', '#f1efe8', '#333f44'];
+// Quelle version est ouverte ? La page le dit (voir PAGES dans server.js). mots(normale, soirée) choisit le bon texte.
+const JEU = window.JEU || { nom: 'La Grande Cordée', logo: '/cordee.svg' }, SOIR = !!JEU.soir, mots = (normale, soir) => (SOIR ? soir : normale);
+const COLORS = ['#e8483f', '#ff8f2e', '#ffc92e', '#5cc24a', '#18b3a4', '#2f8fe8', '#8a5ce0', '#ff7bab', '#f7f5ee', '#2d3446'];
 const SKINS = ['#ffe0c7', '#f7c79c', '#dfa06f', '#b97745', '#8a5330', '#5c3621'];
 const HAIRC = ['#2a1c16', '#6b3f22', '#b8722e', '#f0c659', '#d9482b', '#b9bcc9', '#ff7ac2', '#3f8cff'];
 const PARTS = [
@@ -8,7 +10,7 @@ const PARTS = [
   { id: 'top', name: 'Veste', color: 'topC', options: ['T-shirt', 'Blouson', 'Sweat à capuche', 'Smoking', 'Marinière', 'Chemise à fleurs', 'Gilet à paillettes','Tenue armée'] },
   { id: 'pants', name: 'Pantalon', color: 'pantsC', options: ['Jean', 'Short', 'Jogging', 'Jupe', 'À carreaux', 'Pattes d’eph','Treillis'] },
   { id: 'shoes', name: 'Chaussures', color: 'shoesC', options: ['Baskets', 'Bottes', 'Claquettes', 'Talons', 'Palmes'] },
-  { id: 'held', name: 'En main', options: ['Rien', 'Carotte', 'Chou', 'Poireau', 'Aubergine', 'Brocoli', 'Maïs', 'Piment', 'Radis', 'Bière', 'Champagne'] },
+  { id: 'held', name: 'En main', options: ['Rien', 'Carotte', 'Chou', 'Poireau', 'Aubergine', 'Brocoli', 'Maïs', 'Piment', 'Radis', ...mots([], ['Bière', 'Champagne'])] },
   { id: 'hair', name: 'Cheveux', color: 'hairC', palette: HAIRC, options: ['Aucun', 'Courts', 'Longs', 'Frisés', 'Crête', 'Chignon', 'Carré'] },
   { id: 'face', name: 'Visage', color: 'skin', palette: SKINS, options: ['Sourire', 'Clin d’œil', 'Grand rire', 'Blasé', 'Moustache'] },
   { id: 'ride', name: 'Véhicule', color: 'rideC', garage: true, icons: ['🏎️', '🏍️', '🛞', '🚗', '🛁'], options: ['Kart', 'Moto', 'Quad', 'Voiture', 'Baignoire'], notes: ['Glisse et turbo plus rapides', 'Tourne mieux, mais légère', 'À l’aise hors de la route', 'Lourde, pousse les autres', 'Se remet vite d’un choc'] },

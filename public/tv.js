@@ -3,6 +3,7 @@ let tvKey = store.get('tvkey');
 if (!tvKey) { tvKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); store.set('tvkey', tvKey); }
 let state = null, key = '', catalog = null, join = null, clock = null, live = {}, net = null, deadline = 0, partied = false;
 let custom = store.get('custom') || [];
+const SLOW_GPU = 18; // millisecondes pour dessiner l'image d'essai (3 sur un portable récent) ; au-delà, l'écran est jugé trop lent
 
 // ---------- Son ----------
 let audio = null;
@@ -16,10 +17,33 @@ function beep(freq, dur = 0.12, type = 'triangle', when = 0, vol = 0.18) {
 // Une petite suite de notes façon borne d'arcade : sèche, avec l'octave qui brille derrière
 const tune = (...n) => n.forEach((f, i) => { const last = i === n.length - 1; beep(f, last ? 0.3 : 0.12, 'square', i * 0.08, 0.075); beep(f * 2, last ? 0.34 : 0.08, 'square', i * 0.08 + 0.03, 0.03); beep(f / 2, 0.12, 'triangle', i * 0.08, 0.13); });
 
+// ---------- Cet écran sait-il afficher la 3D ? Vérifié une fois, à l'ouverture ----------
+const screenTest = (() => {
+  const cv = document.createElement('canvas'); cv.width = 960; cv.height = 540; let gl = null; try { gl = cv.getContext('webgl2', { powerPreference: 'high-performance' }); } catch {}
+  if (!gl) return { level: 'none' };
+  const ext = gl.getExtension('WEBGL_debug_renderer_info'), card = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '', out = { level: 'ok', card, ms: 0 };
+  try { // une image un peu lourde, dessinée plusieurs fois : on garde le meilleur temps
+    const prog = gl.createProgram(); for (const [type, src] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }'], [gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float; uniform float k; out vec4 c; void main(){ vec2 p = gl_FragCoord.xy * .01; float s = k; for (int i = 0; i < 90; i++) { p = mat2(.8, .6, -.6, .8) * p * 1.01 + .03; s += fract(sin(dot(p, vec2(12.9, 78.2)) + s) * 43758.5); } c = vec4(fract(s)); }']]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s); }
+    gl.linkProgram(prog); gl.useProgram(prog); gl.bindVertexArray(gl.createVertexArray()); const k = gl.getUniformLocation(prog, 'k'), px = new Uint8Array(4), once = i => { const t = performance.now(); gl.uniform1f(k, i); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+    once(0); let best = 1e9; for (let i = 1, t0 = performance.now(); i < 7 && performance.now() - t0 < 900; i++) best = Math.min(best, once(i)); out.ms = Math.round(best * 10) / 10;
+  } catch { out.level = 'none'; }
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  if (out.level === 'ok' && /swiftshader|llvmpipe|basic render|software/i.test(card)) out.level = 'soft'; else if (out.level === 'ok' && out.ms > SLOW_GPU) out.level = 'slow';
+  return out;
+})();
+function warnScreen() {
+  const T = {
+    none: ['Cet écran ne peut pas afficher la 3D', `Branche un ordinateur à la TV en HDMI, puis ouvre <b>${esc(location.host)}</b> dessus. Les navigateurs des consoles et des télés ne suffisent pas. Sinon, pas de karts, et les arènes se jouent vues de dessus.`, 'Continuer quand même'],
+    soft: ['L’accélération graphique est coupée', 'Les karts et les arènes vont ramer. Dans les réglages du navigateur, active « Utiliser l’accélération graphique », puis relance-le.', 'Continuer quand même'],
+    slow: ['Cet écran est lent pour la 3D', 'Les karts et les arènes risquent de saccader. Branche l’ordinateur sur le secteur, ou prends-en un plus puissant.', 'Continuer quand même'],
+  }[screenTest.level]; if (!T) return;
+  const d = document.createElement('dialog'); d.className = 'screen-check'; d.innerHTML = `<i>📺</i><h2>${T[0]}</h2><p>${T[1]}</p><button class="main">${T[2]}</button>`; document.body.append(d); d.querySelector('button').onclick = () => { d.close(); d.remove(); }; d.showModal();
+}
+
 // ---------- Connexion ----------
 net = connect(() => {
   const snapshot = store.get('snapshot');
-  net.send({ t: 'tv', key: tvKey, code: snapshot?.code, snapshot, used: store.get('used') || [], custom });
+  net.send({ t: 'tv', key: tvKey, code: snapshot?.code, snapshot, soir: SOIR, used: store.get('used') || [], custom, flat: screenTest.level === 'none' });
 }, async m => {
   if (m.t === 'welcome') {
     catalog = m.catalog;
@@ -41,32 +65,32 @@ net = connect(() => {
 
 // ---------- Rendu ----------
 // Les arènes, puis le circuit du prochain kart, se préparent en douceur pendant le salon et les pauses
-const isCalm = () => ['lobby', 'intro', 'reveal', 'scores', 'drinks'].includes(state?.phase); let soon = null;
+const isCalm = () => ['lobby', 'teams', 'intro', 'reveal', 'scores', 'drinks'].includes(state?.phase); let soon = null;
 function warmKart() {
-  clearTimeout(soon); const map = state.kart ?? (state.phase === 'lobby' ? 0 : null); if (!isCalm() || state.phase === 'intro') return;
+  clearTimeout(soon); if (screenTest.level === 'none') return; const map = state.kart ?? (state.phase === 'lobby' ? 0 : null); if (!isCalm() || state.phase === 'intro') return;
   soon = setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); await (await import('/arena3d.js')).warm(isCalm); if (map !== null) (await import('/kart3d.js')).warm(map, isCalm); } catch {} }, 2500);
 }
-const chip = p => `<li class="chip ${p.online ? '' : 'off'} ${p.done ? 'done' : ''}">${face(p.look)}${esc(p.name)}</li>`;
+const chip = p => `<li class="chip ${crewOf(p)} ${p.online ? '' : 'off'} ${p.done ? 'done' : ''}">${face(p.look)}${esc(p.name)}</li>`;
 const player = id => state.players.find(p => p.id === id) || { name: '?', look: {} };
 
 function render() {
   const s = state; warmKart();
-  const k = [s.phase, s.idx, s.go, s.fake, s.paused, s.st?.stage, s.st?.n, s.bar?.no, s.finale?.step].join('|');
+  const k = [s.phase, s.phase === 'teams' ? s.teams?.map(t => t.ids.join()).join('/') : '', s.idx, s.go, s.fake, s.paused, s.st?.stage, s.st?.n, s.bar?.no, s.finale?.step].join('|');
   if (s.phase === 'lobby') { resetReading(); return renderLobby(); }
     if (k === key && ['reveal', 'scores', 'drinks', 'end'].includes(s.phase)) return drawStrip();
   if (k === key) { if (s.duel) return drawDuel(); if (s.jass) return JassUI.updateTv(app, s); if (s.phase === 'bet') return drawBets(); if (CREATE[s.st?.stage]) return updateCreative(); return updateDone(); }
   resetReading(); key = k; pickSong(s);
   clearInterval(clock); if (s.phase !== 'end' || s.finale?.step === 'final') stopEnd();
-  kartView?.stop(); kartView = null;
+  kartView?.stop(); kartView = null; duelView?.stop(); duelView = null;
   document.body.dataset.signal = '';
   if (setupBox.open) setupBox.close();
-  ({ intro: renderIntro, bet: renderBet, play: s.duel ? renderDuel : s.jass ? () => JassUI.openTv(app, s) : renderPlay, reveal: renderReveal, drinks: renderDrinks, scores: renderScores, end: renderEnd })[s.phase]();
+  ({ teams: renderTeams, intro: renderIntro, bet: renderBet, play: s.duel ? renderDuel : s.jass ? () => JassUI.openTv(app, s) : renderPlay, reveal: renderReveal, drinks: renderDrinks, scores: renderScores, end: renderEnd })[s.phase]();
   renderBar();
   scheduleReading();
 }
 
 function updateDone() {
-  const el = $('#done'); if (el) el.innerHTML = state.players.map(chip).join('');
+  crowdIn(); const el = $('#done'); if (el) el.innerHTML = state.players.map(chip).join('');
 }
 
 // ---------- Salon : les personnages dansent sur la piste ----------
@@ -76,10 +100,10 @@ function renderLobby() {
   bar.hidden = true;
   document.body.dataset.signal = '';
   clearInterval(clock); stopEnd();
-  kartView?.stop(); kartView = null;
+  kartView?.stop(); kartView = null; duelView?.stop(); duelView = null;
   if (key !== 'lobby') {
     key = 'lobby'; pickSong(s);
-    app.innerHTML = `<div class="lobby"><section class="invite"><img class="sac" src="/logo.svg" alt=""><h1>#inertedanslesac</h1><div class="qr">${join?.svg || ''}</div><p class="link">${address()}</p><p class="code" aria-label="Code de la partie">${esc(s.code)}</p><button class="here" id="here">Jouer sur cet ordinateur</button></section>
+    app.innerHTML = `<div class="lobby"><section class="invite">${SOIR ? `<img class="sac" src="${JEU.logo}" alt=""><h1>${JEU.nom}</h1>` : `<img class="sac cordee" src="${JEU.logo}" alt="La Grande Cordée, #jaipastriché">`}<div class="qr">${join?.svg || ''}</div><p class="link">${address()}</p><p class="code" aria-label="Code de la partie">${esc(s.code)}</p><button class="here" id="here">Jouer sur cet ordinateur</button></section>
       <section class="room"><header><h2 id="count"></h2><p id="lead"></p></header><div class="club"><div class="floor"></div><ul id="crowd"></ul></div>
       <div class="row"><button class="main" id="prep">Tournoi</button><button class="ghost" id="one">Jeu libre</button><button class="ghost" id="hall">Classement général</button><button class="ghost" id="mix" title="Changer de bande-son">${mixName()}</button><span id="snd">${soundButton()}</span></div></section></div>`;
     $('#mix').onclick = e => { arcadeMix = !arcadeMix; store.set('arcadeMix', arcadeMix); e.currentTarget.textContent = mixName(); jukebox('lobby'); };
@@ -148,25 +172,35 @@ function openWho(id) {
 function renderIntro() {
   if (state.duel) return renderVersus();
   const { round: r, idx, total, double } = state, [name, rule] = RULES[r.type];
-  if (isArena(r.type)) { setTimeout(async () => { try { await document.fonts.load('700 38px "Barlow"'); (await import('/arena3d.js')).warm(isCalm); } catch {} }, 200); return renderGrid('intro'); }
+  if (isArena(r.type)) { if (screenTest.level !== 'none') setTimeout(async () => { try { await document.fonts.load('700 38px "Barlow"'); (await import('/arena3d.js')).warm(isCalm); } catch {} }, 200); return renderGrid('intro'); }
   if (r.type === 'jass') return renderGrid('intro');
   if (r.type === 'kart') { setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); (await import('/kart3d.js')).warm(r.map || 0, isCalm); } catch {} }, 300); return renderGrid('intro'); }
-  app.innerHTML = `<div class="center"><p class="step">Épreuve ${idx + 1} sur ${total}</p>${r.q ? `<p class="kind">${name}</p><h1>${esc(r.q)}</h1>` : `<h1 class="huge">${name}</h1>`}<p class="rule">${r.type === 'chrono' ? `Appuie à ${r.target} secondes pile. Le compteur va disparaître.` : rule}</p>${placeTag(r)}${double ? '<p class="double">Dernière épreuve : points doublés</p>' : ''}<b class="depart5" id="left"></b></div>`;
+  app.innerHTML = `<div class="center"><p class="step">Épreuve ${idx + 1} sur ${total}</p>${r.q ? `<p class="kind">${name}</p><h1>${esc(r.q)}</h1>` : `<h1 class="huge">${name}</h1>`}${seriesLine()}<p class="rule">${r.type === 'chrono' ? `Appuie à ${r.target} secondes pile. Le compteur va disparaître.` : rule}</p>${placeTag(r)}${double ? '<p class="double">Dernière épreuve : points doublés</p>' : ''}<b class="depart5" id="left"></b></div>`;
   tune(392, 523); countIn(state.remaining, n => beep(n === 1 ? 660 : 440, 0.09, 'square', 0, 0.1));
 }
+
+// ---------- Tournoi par équipes ----------
+function renderTeams() {
+  const side = t => { const l = state.teams[t].ids.map(player); return `<section class="crew${t}"><h2>${CREWS[t]}</h2><div class="starters ${l.length > 3 ? 'many' : ''}">${l.map(p => `<button data-id="${esc(p.id)}">${body(p.look)}<strong>${esc(p.name)}</strong></button>`).join('')}</div></section>`; };
+  app.innerHTML = `<div class="crews">${side(0)}<i>VS</i>${side(1)}</div>`; tune(262, 330, 392, 523);
+  $('.crews').onclick = e => { const b = e.target.closest('button'); if (b) net.send({ t: 'swap', id: b.dataset.id }); };
+}
+// Les deux totaux et qui mène, en haut du classement
+const crewBar = () => { const v = state.teams; if (!v) return ''; const [a, b] = v.map(t => t.score), k = a + b ? a / (a + b) : 0.5; return `<div class="crewbar" style="--k:${(Math.min(0.85, Math.max(0.15, k)) * 100).toFixed(1)}%"><b>${CREWS[0]} <span>${nf(a)}</span></b><b><span>${nf(b)}</span> ${CREWS[1]}</b></div>`; };
+const seriesLine = () => (state.series?.n > 1 ? `<p class="series">${seriesText(state.series)}</p>` : '');
 
 // ---------- Duels ----------
 const versus = extra => { const [a, b] = state.duel.fighters; return `<div class="versus"><div class="f0">${body(a.look)}<strong>${esc(a.name)}</strong></div><div class="vs">${extra}</div><div class="f1">${body(b.look)}<strong>${esc(b.name)}</strong></div></div>`; };
 function renderVersus() {
   const [name, rule] = DUEL[state.round.game];
-  app.innerHTML = `<div class="play"><h1>${name}</h1>${versus('VS')}<p class="rule">${rule}</p>${placeTag(state.round)}</div>`;
+  app.innerHTML = `<div class="play"><h1>${name}</h1>${seriesLine()}${versus('VS')}<p class="rule">${rule}</p>${placeTag(state.round)}</div>`;
   tune(196, 262, 330, 392);
 }
 const isArena = t => !!catalog?.minis.find(m => m.id === t)?.arena;
 function renderGrid(phase) {
   const g = state.grid, bet = phase === 'bet', [name, rule] = RULES[state.round.type];
   if (state.round.type === 'jass') { const from = state.round.goal; app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1>${JassUI.versus(g)}${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${from ? `On part de ${from} points et on descend : les premiers à zéro gagnent.` : 'Une seule donne : la meilleure équipe gagne.'}</p>${placeTag(state.round)}`}</div>`; return tune(196, 262, 330, 392); }
-  app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1>${bet ? '' : `<div class="mapshow">${mapPic(state.round.type, state.round.map || 0)}${placeTag(state.round)}<b>${esc(mapName(catalog, state.round))}</b></div>`}<div class="starters ${g.length > 5 ? 'many' : ''}">${g.map(p => `<div>${body(p.look)}<strong>${esc(p.name)}</strong></div>`).join('')}</div>${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${rule}</p>`}</div>`;
+  app.innerHTML = `<div class="play"><h1>${bet ? 'Qui va gagner ?' : name}</h1>${bet ? '' : seriesLine()}${bet ? '' : `<div class="mapshow">${mapPic(state.round.type, state.round.map || 0)}${placeTag(state.round)}<b>${esc(mapName(catalog, state.round))}</b></div>`}<div class="starters ${g.length > 5 ? 'many' : ''}">${g.map(p => `<div class="${crewOf(player(p.id))}">${body(p.look)}<strong>${esc(p.name)}</strong></div>`).join('')}</div>${bet ? '<p class="rule"><span id="left"></span></p><p class="rule" id="bets"></p>' : `<p class="rule">${rule}</p>`}</div>`;
   tune(196, 262, 330, 392);
 }
 function renderBet() {
@@ -188,8 +222,10 @@ function renderDuel() {
     pong: '<div class="ring table"><div class="net"></div><div class="paddle p0"></div><div class="paddle p1"></div><div class="dot"></div></div>',
   }[g];
   app.innerHTML = `<div class="play duel"><header>${name(0)}<h1 id="say">${DUEL[g][0]}</h1>${name(1)}</header>${scene}</div>`;
-  shownDuel = ''; drawDuel();
+  shownDuel = ''; drawDuel(); const box = app.querySelector('.ring'), mine = key;
+  if (screenTest.level !== 'none') import('/duel3d.js').then(m => { if (!box.isConnected || key !== mine) return; duelView?.stop(); duelView = m.openDuel(box, { game: g, looks: [a.look, b.look] }); if (duelView && state.duel?.d) duelView.set(state.duel.d); }).catch(e => console.error(e));
 }
+let duelView = null; // l'image 3D du duel en cours
 function drawBets() { const n = state.bets, el = $('#bets'); if (el) el.textContent = n ? `${n} pari${n > 1 ? 's' : ''} enregistré${n > 1 ? 's' : ''}` : 'Pariez sur vos téléphones'; }
 function drawDuel() {
   const s = state, u = s.duel, d = u.d;
@@ -197,7 +233,7 @@ function drawDuel() {
   if (s.phase !== 'play' || !d || !$('#say')) return;
   const g = s.round.game, say = t => { $('#say').textContent = t; }, names = u.fighters.map(f => f.name);
   if (g !== 'tug') { $('#s0').textContent = d.score[0]; $('#s1').textContent = d.score[1]; }
-  const sig = d.stage + d.n, fresh = sig !== shownDuel; shownDuel = sig;
+  const sig = d.stage + d.n, fresh = sig !== shownDuel; shownDuel = sig; duelView?.set(d);
   if (g === 'rps') {
     const show = d.stage === 'show';
     [0, 1].forEach(i => { const h = $('#h' + i); h.textContent = show ? HANDS[d.picks[i]] : '✊'; h.className = `hand h${i} ${show ? (d.info.win === i ? 'win' : d.info.win === null ? '' : 'lose') : 'shake'} ${d.picks[i] !== null ? 'set' : ''}`; });
@@ -220,6 +256,7 @@ function drawDuel() {
   } else if (g === 'pong' && fresh && d.n) beep(220, 0.3, 'square');
 }
 function duelLive(m) {
+  duelView?.live(m);
   if (m.pos !== undefined) { const p = $('#pull'); if (p) p.style.setProperty('--p', m.pos); return; }
   const dot = $('.dot'); if (!dot) return;
   dot.style.left = `${m.x / 1.6}%`; dot.style.top = `${m.y / 0.9}%`;
@@ -231,6 +268,7 @@ let kartView = null, motors = [];
 const raceSound = e => ({
   beep: () => beep(440, 0.18, 'square'), go: () => beep(880, 0.6, 'square'), item: () => tune(784, 988), boost: () => beep(300, 0.35, 'sawtooth', 0, 0.12), drift: () => tune(880, 1175), lost: () => beep(160, 0.15, 'sawtooth', 0, 0.1), ready: () => beep(1250, 0.05, 'triangle', 0, 0.09), mini: () => beep(520, 0.25, 'sawtooth', 0, 0.12), box: () => beep(1100, 0.08), drop: () => beep(500, 0.12), fire: () => beep(900, 0.25, 'sawtooth', 0, 0.1),
   star: () => tune(523, 659, 784, 1046, 1318), tow: () => { beep(420, 0.3, 'sawtooth', 0, 0.1); beep(840, 0.25, 'triangle', 0.08, 0.1); }, snail: () => { beep(420, 0.25, 'triangle', 0, 0.2); beep(300, 0.3, 'triangle', 0.2, 0.2); beep(200, 0.5, 'triangle', 0.42, 0.2); }, slow: () => { beep(320, 0.14, 'sawtooth', 0, 0.12); beep(190, 0.24, 'sawtooth', 0.12, 0.12); }, block: () => beep(1300, 0.15, 'square', 0, 0.1), hit: () => { beep(200, 0.35, 'sawtooth', 0, 0.2); beep(140, 0.4, 'square', 0.08, 0.12); }, boom: () => { beep(70, 0.6, 'sawtooth', 0, 0.35); beep(48, 0.8, 'square', 0.04, 0.2); }, crash: () => beep(120, 0.18, 'square', 0, 0.2), bump: () => beep(95, 0.1, 'square', 0, 0.14), jump: () => beep(420, 0.2), land: () => beep(110, 0.12, 'triangle', 0, 0.2), done: () => tune(523, 659, 784, 1046),
+  trap: () => { beep(740, 0.1, 'triangle', 0, 0.16); beep(1108, 0.16, 'triangle', 0.08, 0.14); }, moo: () => { beep(150, 0.5, 'sawtooth', 0, 0.14); beep(118, 0.55, 'sawtooth', 0.16, 0.14); }, replay: () => { beep(1046, 0.09, 'square', 0, 0.09); beep(784, 0.09, 'square', 0.1, 0.09); beep(523, 0.35, 'triangle', 0.2, 0.18); },
   slip: () => { beep(980, 0.12, 'sine', 0, 0.12); beep(620, 0.22, 'sine', 0.09, 0.12); }, rock: () => { beep(74, 0.28, 'triangle', 0, 0.3); beep(120, 0.1, 'square', 0, 0.08); },
 }[e.type]?.());
 // Un ronronnement discret par pilote
@@ -240,7 +278,7 @@ function engines(karts) {
   motors.forEach((m, i) => { const k = karts[i], now = audio.currentTime; m.g.gain.setTargetAtTime(k && k.done === null ? 0.028 / Math.sqrt(karts.length) : 0, now, 0.1); if (k) m.o.frequency.setTargetAtTime(48 + i * 5 + k.v * 2.3 + (k.boost ? 30 : 0), now, 0.06); });
 }
 const arenaSound = e => ({
-  beep: () => raceSound(e), go: () => raceSound(e), tick: () => beep(e.v <= 3 ? 990 : 660, 0.09, 'square', 0, 0.1), shield: () => beep(1500, 0.06, 'triangle', 0, 0.1), clash: () => { beep(320, 0.12, 'square', 0, 0.2); beep(110, 0.3, 'sawtooth', 0.02, 0.24); }, plus: () => tune(988, 1319), up: () => tune(523, 784, 1046, 1568), rocket: () => { beep(180, 0.5, 'sawtooth', 0, 0.2); beep(900, 0.3, 'sine', 0, 0.08); }, blast: () => raceSound({ type: 'boom' }), crate: () => { beep(210, 0.08, 'square', 0, 0.18); beep(140, 0.14, 'sawtooth', 0.05, 0.16); }, boss: () => { beep(62, 1.1, 'sawtooth', 0, 0.3); beep(66, 1.1, 'square', 0.1, 0.16); beep(55, 1.2, 'sawtooth', 0.5, 0.3); }, hit: () => beep(130, 0.08, 'square', 0, 0.1), smash: () => { beep(190, 0.16, 'sawtooth', 0, 0.2); beep(90, 0.2, 'square', 0.02, 0.18); }, dash: () => beep(500, 0.09, 'sawtooth', 0, 0.06), fall: () => { beep(520, 0.12); beep(330, 0.14, 'triangle', 0.1); beep(180, 0.3, 'triangle', 0.22); }, ko: () => { beep(240, 0.2, 'sawtooth', 0, 0.2); beep(120, 0.35, 'square', 0.12, 0.16); }, boom: () => raceSound({ type: 'boom' }), shoot: () => beep(state.round.type === 'archer' ? 900 : 620, 0.05, 'square', 0, 0.05), hurt: () => beep(170, 0.14, 'sawtooth', 0, 0.16), splat: () => beep(260, 0.07, 'triangle', 0, 0.16), pick: () => tune(784, 1046), serve: () => beep(1400, 0.06, 'triangle', 0, 0.12), drink: () => { beep(520, 0.09, 'sine', 0, 0.22); beep(390, 0.1, 'sine', 0.12, 0.22); beep(620, 0.12, 'sine', 0.24, 0.22); tune(659, 880); }, jump: () => beep(430, 0.12, 'triangle', 0, 0.1), burn: () => beep(80, 0.5, 'sawtooth', 0, 0.28), kick: () => beep(150, 0.1, 'triangle', 0, 0.3), but: () => { tune(523, 659, 784, 1046, 1318); beep(65, 0.7, 'sawtooth', 0, 0.25); }, goal: () => tune(659, 784, 1046), wave: () => { beep(98, 0.6, 'sawtooth', 0, 0.2); beep(104, 0.6, 'sawtooth', 0.05, 0.2); }, zone: () => tune(660, 550), round: () => tune(440, 660), eat: () => beep(980, 0.04, 'triangle', 0, 0.08), warn: () => { beep(300, 0.1, 'square', 0, 0.08); beep(300, 0.1, 'square', 0.16, 0.08); }, fin: () => tune(523, 659, 784, 1046), light: () => (e.v === 'red' ? beep(150, 0.35, 'square', 0, 0.22) : e.v === 'green' ? tune(660, 880) : beep(440, 0.12, 'square', 0, 0.12)),
+  replay: () => raceSound(e), beep: () => raceSound(e), go: () => raceSound(e), tick: () => beep(e.v <= 3 ? 990 : 660, 0.09, 'square', 0, 0.1), shield: () => beep(1500, 0.06, 'triangle', 0, 0.1), clash: () => { beep(320, 0.12, 'square', 0, 0.2); beep(110, 0.3, 'sawtooth', 0.02, 0.24); }, plus: () => tune(988, 1319), up: () => tune(523, 784, 1046, 1568), rocket: () => { beep(180, 0.5, 'sawtooth', 0, 0.2); beep(900, 0.3, 'sine', 0, 0.08); }, blast: () => raceSound({ type: 'boom' }), crate: () => { beep(210, 0.08, 'square', 0, 0.18); beep(140, 0.14, 'sawtooth', 0.05, 0.16); }, boss: () => { beep(62, 1.1, 'sawtooth', 0, 0.3); beep(66, 1.1, 'square', 0.1, 0.16); beep(55, 1.2, 'sawtooth', 0.5, 0.3); }, hit: () => beep(130, 0.08, 'square', 0, 0.1), smash: () => { beep(190, 0.16, 'sawtooth', 0, 0.2); beep(90, 0.2, 'square', 0.02, 0.18); }, dash: () => beep(500, 0.09, 'sawtooth', 0, 0.06), fall: () => { beep(520, 0.12); beep(330, 0.14, 'triangle', 0.1); beep(180, 0.3, 'triangle', 0.22); }, ko: () => { beep(240, 0.2, 'sawtooth', 0, 0.2); beep(120, 0.35, 'square', 0.12, 0.16); }, boom: () => raceSound({ type: 'boom' }), shoot: () => beep(state.round.type === 'archer' ? 900 : 620, 0.05, 'square', 0, 0.05), hurt: () => beep(170, 0.14, 'sawtooth', 0, 0.16), splat: () => beep(260, 0.07, 'triangle', 0, 0.16), pick: () => tune(784, 1046), serve: () => beep(1400, 0.06, 'triangle', 0, 0.12), drink: () => { beep(520, 0.09, 'sine', 0, 0.22); beep(390, 0.1, 'sine', 0.12, 0.22); beep(620, 0.12, 'sine', 0.24, 0.22); tune(659, 880); }, jump: () => beep(430, 0.12, 'triangle', 0, 0.1), burn: () => beep(80, 0.5, 'sawtooth', 0, 0.28), kick: () => beep(150, 0.1, 'triangle', 0, 0.3), but: () => { tune(523, 659, 784, 1046, 1318); beep(65, 0.7, 'sawtooth', 0, 0.25); }, goal: () => tune(659, 784, 1046), wave: () => { beep(98, 0.6, 'sawtooth', 0, 0.2); beep(104, 0.6, 'sawtooth', 0.05, 0.2); }, zone: () => tune(660, 550), round: () => tune(440, 660), eat: () => beep(980, 0.04, 'triangle', 0, 0.08), warn: () => { beep(300, 0.1, 'square', 0, 0.08); beep(300, 0.1, 'square', 0.16, 0.08); }, fin: () => tune(523, 659, 784, 1046), light: () => (e.v === 'red' ? beep(150, 0.35, 'square', 0, 0.22) : e.v === 'green' ? tune(660, 880) : beep(440, 0.12, 'square', 0, 0.12)),
 }[e.type]?.());
 async function renderArena() {
   const s = state; app.innerHTML = '<div class="kart"><div class="center"><h1>En place…</h1></div></div>';
@@ -255,9 +293,13 @@ async function renderKart() {
   const root = $('.kart'), { openRace } = await import('/kart3d.js');
   await document.fonts?.ready; await new Promise(r => setTimeout(r, 30));
   if (!root.isConnected || kartView) return;
-  kartView = openRace(root, { map: s.round.map || 0, racers: s.racers, items: ITEMS, on: { dash: (d, r) => net.send({ t: 'race', d, r }), end: r => net.send({ t: 'race', r, over: true }), sound: raceSound, engine: engines } });
+  kartView = openRace(root, { map: s.round.map || 0, racers: s.racers, items: ITEMS, on: { dash: (d, r, f) => net.send({ t: 'race', d, r, f }), end: (r, f) => net.send({ t: 'race', r, f, over: true }), sound: raceSound, engine: engines } });
   for (const p of s.players) if (!p.online) kartView.pad(p.id, { off: true });
+  crowdIn();
 }
+
+// Ceux qui ne courent pas ont des pièges à lancer ; un retardataire en reçoit aussi
+const crowdIn = () => kartView?.watch?.(state.players.filter(p => p.online && !p.bot && !state.racers?.some(r => r.id === p.id)).map(p => ({ id: p.id, name: p.name })));
 
 // Épreuves en plusieurs étapes
 function renderStage() {
@@ -367,7 +409,7 @@ function renderReveal() {
   const s = state, r = s.round, res = s.result;
   if (r.type === 'duel') {
     const w = player(res.winner), n = res.right + res.wrong;
-    app.innerHTML = `<div class="center"><p class="kind">${DUEL[r.game][0]}</p><h1 class="huge">${esc(w.name)} gagne !</h1>${champion(w.id, '+' + nf(res.rows.find(o => o.id === w.id)?.pts || 0) + ' points')}<p class="rule">${n ? `${res.right} pari${res.right > 1 ? 's' : ''} gagné${res.right > 1 ? 's' : ''} sur ${n}` : 'Personne n’avait parié'}</p></div>`;
+    app.innerHTML = `<div class="center"><p class="kind">${DUEL[r.game][0]}</p><h1 class="huge">${esc(w.name)} gagne !</h1>${champion(w.id, '+' + nf(res.rows.find(o => o.id === w.id)?.pts || 0) + ' points')}<p class="rule">${n ? `${res.right} pari${res.right > 1 ? 's' : ''} gagné${res.right > 1 ? 's' : ''} sur ${n}` : 'Personne n’avait parié'}</p>${seriesLine()}</div>`;
     tune(523, 659, 784, 1046); return confetti(2500);
   }
   if (r.type === 'jass' && res.jass) { const w = res.jass.winner, n = res.right + res.wrong; app.innerHTML = `<div class="play"><h1>${w === null || w < 0 ? 'Égalité !' : `${JassUI.pair(s.grid, w)} gagnent !`}</h1>${JassUI.reveal(s.grid, res.jass)}${n ? `<p class="rule">${res.right} pari${res.right > 1 ? 's' : ''} gagné${res.right > 1 ? 's' : ''} sur ${n}</p>` : ''}</div>`; tune(523, 659, 784); return confetti(1600); }
@@ -406,11 +448,12 @@ function renderReveal() {
     const ranked = res.rows.filter(o => !o.early && !o.bet), early = res.rows.filter(o => o.early);
     html = `${sol ? `<p class="solution">${esc(sol)}</p>` : ''}<ol class="rows">${ranked.slice(0, 8).map(o => `<li><b class="rk">${o.rank}</b>${face(player(o.id).look)}<span>${esc(player(o.id).name)}</span><em>${esc(fmt(o.label))}${o.style ? ` · dérapage +${o.style}` : ''}</em><b>+${nf(o.pts)}</b></li>`).join('') || '<li><span>Aucune réponse</span></li>'}</ol>
       ${res.right + res.wrong ? `<p class="rule">${res.right} pari${res.right > 1 ? 's' : ''} gagné${res.right > 1 ? 's' : ''} sur ${res.right + res.wrong}</p>` : ''}
+      ${res.fans?.length ? `<p class="rule">Pièges qui ont fait mouche : ${res.fans.map(f => `${esc(player(f.id).name)} ${f.n}`).join(', ')}</p>` : ''}
       ${early.length ? `<p class="rule">Trop tôt : ${early.map(o => esc(player(o.id).name)).join(', ')}</p>` : ''}`;
   }
   // Épreuves avec un vainqueur : il a droit à son moment
   const top = [...res.rows].filter(o => !o.bet).sort((a, b) => b.pts - a.pts)[0], star = top && top.pts >= 300 && !['split', 'vote', 'never', 'dilemma', 'dare', 'seven', 'spy', 'bomb'].includes(r.type);
-  app.innerHTML = `<div class="play"><h1>${esc(r.q || RULES[r.type][0])}</h1>${star ? `<div class="with-star"><div>${html}</div>${champion(top.id, `+${nf(top.pts)} points`)}</div>` : html}</div>`;
+  app.innerHTML = `<div class="play"><h1>${esc(r.q || RULES[r.type][0])}</h1>${star ? `<div class="with-star"><div>${html}</div>${champion(top.id, `+${nf(top.pts)} points`)}</div>` : html}${seriesLine()}</div>`;
   if (r.type === 'draw') inkAll($('#ink'), res.ink);
   tune(523, 659, 784); if (star) confetti(1600);
 }
@@ -428,7 +471,7 @@ function renderScores() {
   const before = p => Math.max(0, p.score - p.gain), now = [...state.players].sort((a, b) => b.score - a.score), old = [...now].sort((a, b) => before(b) - before(a));
   const n = now.length, cols = n > 10 ? 2 : 1, perCol = Math.ceil(n / cols);
   const place = i => `left:${cols === 1 ? 0 : Math.floor(i / perCol) * 51}%;top:${(i % perCol) * 100 / perCol}%`;
-  app.innerHTML = `<div class="play"><h1>${state.idx < 0 ? 'Prêts ?' : state.total >= 12 ? ['Acte I · Échauffement','Acte II · Les dossiers','Acte III · Dernière ligne droite'][Math.min(2, Math.floor(3 * state.idx / state.total))] : 'Classement'}</h1><ol class="board ${cols > 1 ? 'two' : ''}" style="--rows:${perCol}">${now.map(p => `<li data-id="${esc(p.id)}" class="${p.online ? '' : 'off'}" style="${place(old.indexOf(p))}"><b class="rk">${old.findIndex(o => before(o) === before(p)) + 1}</b>${face(p.look)}<span>${esc(p.name)}${p.immune ? ' <small>🛡️</small>' : ''}${state.settings.drink && p.sips ? ` <small>🍺 ${p.sips}</small>` : ''}</span><em>${p.gain ? `+${nf(p.gain)}` : ''}</em><b class="pts">${nf(before(p))}</b></li>`).join('')}</ol></div>`;
+  app.innerHTML = `<div class="play"><h1>${state.idx < 0 ? 'Prêts ?' : state.total >= 12 ? mots(['Camp de base', 'La montée', 'Dernière ligne droite'], ['Acte I · Échauffement','Acte II · Les dossiers','Acte III · Dernière ligne droite'])[Math.min(2, Math.floor(3 * state.idx / state.total))] : 'Classement'}</h1>${crewBar()}<ol class="board ${cols > 1 ? 'two' : ''}" style="--rows:${perCol}">${now.map(p => `<li data-id="${esc(p.id)}" class="${crewOf(p)} ${p.online ? '' : 'off'}" style="${place(old.indexOf(p))}"><b class="rk">${old.findIndex(o => before(o) === before(p)) + 1}</b>${face(p.look)}<span>${esc(p.name)}${p.immune ? ' <small>🛡️</small>' : ''}${state.settings.drink && p.sips ? ` <small>🍺 ${p.sips}</small>` : ''}</span><em>${p.gain ? `+${nf(p.gain)}` : ''}</em><b class="pts">${nf(before(p))}</b></li>`).join('')}</ol></div>`;
   const items = [...app.querySelectorAll('.board li')];
   setTimeout(() => {
     if (state.phase !== 'scores') return;
@@ -444,24 +487,27 @@ function renderScores() {
 
 // ---------- Barre du bas : le classement, toujours visible ----------
 function renderBar() {
-  const s = state, canNext = ['reveal', 'drinks', 'scores'].includes(s.phase) || (s.phase === 'end' && s.finale && s.finale.step !== 'final'), end = s.phase === 'end';
+  const s = state, canNext = ['teams', 'reveal', 'drinks', 'scores'].includes(s.phase) || (s.phase === 'end' && s.finale && s.finale.step !== 'final'), end = s.phase === 'end';
   bar.hidden = false;
   bar.innerHTML = `<ol class="strip" id="strip"></ol>${s.rule ? `<span class="curse">📜 ${esc(s.rule)}</span>` : ''}
     <span class="grow"></span><span class="joincode">Code <b>${esc(s.code)}</b></span>${soundButton()}
     ${end ? '' : `<label class="check"><input type="checkbox" id="auto" ${s.settings.auto ? 'checked' : ''}> Auto</label>`}
-    <button class="ghost" id="stop">${end ? (s.quick ? 'Retour au salon' : 'Rejouer') : 'Arrêter'}</button>${end && s.quick ? '<button class="main" id="again">Encore une</button>' : ''}
+    <button class="ghost" id="stop">${end ? (s.quick ? 'Retour au salon' : 'Rejouer') : 'Arrêter'}</button>${s.phase === 'teams' ? '<button class="ghost" id="mixer">🎲 Mélanger</button>' : ''}${end && s.quick ? `<button class="${s.replay ? 'ghost' : 'main'}" id="again">Encore une</button>` : ''}${s.replay ? `<button class="${end ? 'main' : 'ghost'}" id="rv" ${s.rematch ? 'disabled' : ''}>⚔️ ${s.rematch ? 'Revanche demandée' : 'Revanche'}</button>` : ''}
     ${canNext ? '<button class="main" id="nx">Suite</button>' : ''}`;
   drawStrip();
   $('#stop').onclick = () => { if (end || confirm('Arrêter la partie et revenir à l’accueil ? Les scores seront perdus.')) net.send({ t: 'lobby' }); };
   if ($('#again')) $('#again').onclick = () => net.send({ t: 'quick', ...s.quick });
+  if ($('#rv')) $('#rv').onclick = () => net.send({ t: 'rematch' });
+  if ($('#mixer')) $('#mixer').onclick = () => net.send({ t: 'shuffle' });
   if ($('#auto')) $('#auto').onchange = e => net.send({ t: 'settings', settings: { auto: e.target.checked } });
   if (canNext) $('#nx').onclick = goNext;
 }
 // Les premiers et le dernier. Pendant les résultats, les points affichés restent ceux d'avant : le classement les révèle.
 function drawStrip() {
-  const el = $('#strip'); if (!el) return; if (state.phase === 'end' && ['podium', 'shame'].includes(state.finale?.step)) { el.innerHTML = ''; return; } const list = [...state.players].sort((a, b) => b.score - a.score);
+  const el = $('#strip'); if (!el) return; if (state.phase === 'end' && ['podium', 'shame', 'teams'].includes(state.finale?.step)) { el.innerHTML = ''; return; } const list = [...state.players].sort((a, b) => b.score - a.score);
   if (!list.some(p => p.score)) { el.innerHTML = ''; return; }
   const li = (p, m) => `<li>${m}${face(p.look)}<span>${esc(p.name)}</span><b>${nf(p.score)}</b></li>`;
+  if (state.teams) { el.innerHTML = [0, 1].map(t => `<li class="crew${t}"><span>${CREWS[t]}</span><b>${nf(state.teams[t].score)}</b></li>`).join('') + li(list[0], '<i>🥇</i>') + li(list.at(-1), '<i>🐌</i>'); return; }
   el.innerHTML = list.slice(0, 3).map((p, i) => li(p, `<i>${['🥇', '🥈', '🥉'][i]}</i>`)).join('') + (list.length > 3 ? li(list.at(-1), '<i>🐌</i>') : '');
 }
 const goNext = () => net.send({ t: 'next', seen: state.seen });
@@ -484,8 +530,8 @@ document.addEventListener('click', e => { const b = e.target.closest('.sound'); 
 function pickSong(s) {
   if (!midnight.hidden) return jukebox('victoire');
   if (s.phase === 'lobby') return jukebox('lobby');
-  if (s.phase === 'scores') return jukebox('scores');
-  if (s.phase === 'end') { const f = s.finale?.step; return f === 'podium' ? (song[0] === 'victoire' ? 0 : jukebox('podium')) : f === 'shame' ? jukebox('sante') : jukebox('generique'); }
+  if (s.phase === 'scores' || s.phase === 'teams') return jukebox('scores');
+  if (s.phase === 'end') { const f = s.finale?.step; return f === 'teams' ? jukebox('victoire') : f === 'podium' ? (song[0] === 'victoire' ? 0 : jukebox('podium')) : f === 'shame' ? jukebox('sante') : jukebox('generique'); }
   if (s.phase === 'drinks') return jukebox(s.bar?.step === 'wheels' ? 'roue' : 'sante');
   const type = s.round?.type === 'split' ? 'dilemma' : s.round?.type === 'duel' ? (s.round.game === 'draw' ? 'cowboy' : s.round.game) : s.round?.type; if (Music.names.includes(type)) jukebox(type, type === 'kart' && s.phase !== 'play' ? { rate: 0.8 } : {});
 }
@@ -594,3 +640,4 @@ function scheduleReading() {
 }
 addEventListener('resize',scheduleReading);
 document.fonts?.ready.then(scheduleReading);
+warnScreen();

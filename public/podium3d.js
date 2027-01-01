@@ -3,6 +3,7 @@
 import * as THREE from '/three.module.js';
 import { merge, headParts, DRINK, tuner } from '/rides.js';
 import { preload } from '/arena3d.js';
+import * as Perso from '/perso.js';
 import { U, stuff } from '/film.js';
 import * as D from '/decor.js'; // image « cinéma » : ambiance, montagnes, arbres
 const { COLORS, SKINS } = window.Looks, TAU = Math.PI * 2, HP = Math.PI / 2;
@@ -39,7 +40,7 @@ export function openPodium(root, { list, sound = () => {}, fast = false }) {
   D.grove(ctx, Array.from({ length: 110 }, () => { const a = -Math.PI * (0.02 + rnd() * 0.96), r = 42 + rnd() * 62; return [Math.cos(a) * r, 0, Math.sin(a) * r * 0.9, 1 + rnd() * 0.9]; }), { s: 0.62 });
   // Deux mâts, la banderole et les guirlandes
   for (const x of [-12, 12]) at(x, -3.4, 0, 1, [[tube(0.24, 0.32, 18.6, 10), '#4a3324', 0, 9.3], [ball(0.45), '#d9b25a', 0, 18.9]]);
-  const flag = add(new THREE.PlaneGeometry(20, 3.6, 40, 1), keep(D.pbr({ side: THREE.DoubleSide, roughness: 0.8, map: keep(paint(1600, 288, (g, w, h) => { g.fillStyle = '#8f342d'; g.fillRect(0, 0, w, h); g.fillStyle = '#f1efe8'; g.fillRect(0, 14, w, 7); g.fillRect(0, h - 21, w, 7); g.font = '600 190px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('#inertedanslesac', w / 2, h / 2 + 8, w - 90); })) }, { key: 'flat', glow: 'totalEmissiveRadiance += diffuseColor.rgb * .35;' }))); flag.position.set(0, 16.5, -3.4); const cloth = flag.geometry.attributes.position, flat0 = cloth.array.slice();
+  const flag = add(new THREE.PlaneGeometry(20, 3.6, 40, 1), keep(D.pbr({ side: THREE.DoubleSide, roughness: 0.8, map: keep(paint(1600, 288, (g, w, h) => { g.fillStyle = '#8f342d'; g.fillRect(0, 0, w, h); g.fillStyle = '#f1efe8'; g.fillRect(0, 14, w, 7); g.fillRect(0, h - 21, w, 7); g.font = '600 190px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(JEU.nom, w / 2, h / 2 + 8, w - 90); })) }, { key: 'flat', glow: 'totalEmissiveRadiance += diffuseColor.rgb * .35;' }))); flag.position.set(0, 16.5, -3.4); const cloth = flag.geometry.attributes.position, flat0 = cloth.array.slice();
   const bulbs = ['#ffd27a', '#ff8a6a', '#8fd0ff', '#a6e39a'], strings = [[-12, 16.8, -3.4, -27, 9, -6], [12, 16.8, -3.4, 27, 9, -6], [-12, 16.8, -3.4, -22, 8, 10], [12, 16.8, -3.4, 22, 8, 10]];
   strings.forEach(([x0, y0, z0, x1, y1, z1]) => { for (let i = 1; i < 15; i++) { const u = i / 15; G.push([ball(0.2, 8, 6), bulbs[i % 4], lerp(x0, x1, u), lerp(y0, y1, u) - Math.sin(u * Math.PI) * 2.6, lerp(z0, z1, u)]); } });
   for (const x of [-22, 22]) at(x, 10, 0, 1, [[tube(0.16, 0.22, 8.2, 8), '#4a3324', 0, 4.1]]);
@@ -58,7 +59,8 @@ export function openPodium(root, { list, sound = () => {}, fast = false }) {
     const body = add([[pill(0.56, 0.6), jacket, 0, 1.45], [tube(0.55, 0.555, 0.17, 32), '#2b2f35', 0, 1.1], ...(army ? [[box(0.34, 0.32, 0.16), '#8d925f', -0.23, 1.6, 0.46], [box(0.34, 0.32, 0.16), '#8d925f', 0.23, 1.6, 0.46]] : [])], skin3, g), h = add(headParts(look), skin3, g); h.scale.setScalar(0.82); h.position.y = 2.8;
     const limb = (parts, x, y) => { const q = new THREE.Group(); q.position.set(x, y, 0); add(parts, skin3, q); g.add(q); return q; };
     const legs = [-0.29, 0.29].map(x => limb([[pill(0.22, 0.55), pants, 0, -0.42], [box(0.38, 0.22, 0.66), '#2b2f35', 0, -0.88, 0.1]], x, 0.99)), arms = [-0.7, 0.7].map(x => limb([[pill(0.18, 0.52), jacket, 0, -0.33], [ball(0.22), skin, 0, -0.74]], x, 1.85));
-    g.scale.setScalar(s); scene.add(g); return { g, body, h, legs, arms, look, seed: rnd() * 9, s };
+    let kk = null; if (Perso.ready) { kk = Perso.hero(look, { size: 1.5, headMat: skin3 }); keep(kk); g.add(kk.g); body.visible = h.visible = false; for (const q of [...legs, ...arms]) q.visible = false; } // le même personnage que dans les arènes
+    g.scale.setScalar(s); scene.add(g); return { g, kk, body, h, legs, arms, look, seed: rnd() * 9, s };
   }
   const medal = (p, r) => add([[box(0.12, 0.62, 0.05), '#a93f36', -0.17, 1.78, 0.53, 0.05, 0, 0.32], [box(0.12, 0.62, 0.05), '#a93f36', 0.17, 1.78, 0.53, 0.05, 0, -0.32], [tube(0.29, 0.29, 0.1, 22), METAL[r], 0, 1.42, 0.62, HP], [tube(0.2, 0.2, 0.12, 22), '#ffffff', 0, 1.42, 0.62, HP]].map(q => q), shiny, p.g);
   // La channe, le pot en étain qu'on gagne en Valais
@@ -103,7 +105,7 @@ export function openPodium(root, { list, sound = () => {}, fast = false }) {
     if (t >= 1.57) {
       const u = clamp((t - 2.05) / 0.62, 0, 1), k = u < 1 ? u * u : 1, bounce = u >= 1 ? Math.max(0, Math.sin((t - 2.67) * 13) * Math.exp(-(t - 2.67) * 5) * 0.12) : 0, tilt = -(HP - 0.06) * k + bounce, sway = u > 0 ? 0 : Math.sin((t - 1.57) * 15) * 0.09, lift = 1 * k; s.squash = Math.max(0, (s.squash || 0) - dt * 3); const q = 1 - s.squash * 0.22;
       const breath = u >= 1 ? 1 + Math.sin(t * 1.9) * 0.022 : 1; for (const g of [bag, o.g]) { g.position.set(X - 1.6 * k, lift, Z); g.rotation.set(0, 0, tilt + sway); } o.g.rotation.x = 0; bag.scale.set(1.05 / q * breath, 1.05 * q, 1.05 / q * breath); s.ko.rotation.y = -0.42 * k; s.ko.rotation.z = 0.22 * k;
-      if (hit(2.67)) { puff(X + 1, 0.3, Z, '#ffffff', 46, 7, 0.9); sound('thud'); s.glass.visible = true; }
+      if (hit(2.67)) { puff(X + 1, 0.3, Z, '#ffffff', 46, 7, 0.9); sound('thud'); s.glass.visible = SOIR; }
       if (hit(3)) throwBits(X, Z - 2, 16);
       s.Zs.forEach((z, i) => { const w = ((t - 3 + i * 0.9) % 2.7) / 2.7; z.visible = t > 3 + (i ? 0 : 0) && w >= 0; z.position.set(X + 3 + w * 2.2 + Math.sin(w * 7) * 0.3, 2.6 + w * 4.4, Z); z.scale.setScalar(0.7 + w * 1.5); z.material.opacity = Math.sin(w * Math.PI) * 0.95; });
     }
@@ -140,6 +142,7 @@ export function openPodium(root, { list, sound = () => {}, fast = false }) {
     if (Math.random() < 0.75) spark((Math.random() - 0.5) * 70, 26, (Math.random() - 0.5) * 60 + 8, '#ffffff', { vx: 0.6, vy: -2.4, s: 0.17, t: 9, a: 0.7 });
     flash = Math.max(0, flash - dt * 2.2); scene.environmentIntensity = mood.env * (1 + flash * 0.35); L0.flash.intensity = flash * flash * 900; L0.flash.distance = 90;
     const tx = sleeper ? sleeper.X : t < t3 - 0.4 ? Math.sin(t * 2.4) * 8 : t < t3 + 1.6 ? cx(3) : t < t2 + 1.4 ? cx(2) : t < t1 ? Math.sin(t * 5) * 7 : 0; lamp.target.position.x += (tx - lamp.target.position.x) * ease(6, dt); lamp.target.position.y = sleeper ? 1 : 3; lamp.target.position.z += ((sleeper ? sleeper.Z : 0) - lamp.target.position.z) * ease(4, dt); lamp.position.x = lamp.target.position.x * 0.8 + 4; lamp.angle = t >= t1 && !sleeper ? 0.62 : 0.3;
+    cast.forEach(o => { if (o.kk && o.g.visible) o.kk.update(dt, sleeper?.o === o ? { pose: sleeper.t < 0.9 ? 'Hit_A' : 'Idle' } : o.rank ? { dance: o.on } : { pose: 'Cheer' }); });
     for (let i = 0; i < cloth.count; i++) cloth.array[i * 3 + 2] = Math.sin(flat0[i * 3] * 0.6 + t * 2.6) * 0.22 * (1 - Math.abs(flat0[i * 3]) / 10.5); cloth.needsUpdate = true;
     bits.forEach((b, i) => { if (b.y > 0) { b.y -= b.v * dt; b.a += b.w * dt; b.x += Math.sin(b.a) * dt; } conf.setMatrixAt(i, M4.compose(V.set(b.x || 0, Math.max(b.y, b.y < -5 ? -9 : 0.06), b.z || 0), Q.setFromEuler(Eu.set(b.y > 0 ? b.a : HP, b.a * 0.7, 0)), ONE)); }); conf.instanceMatrix.needsUpdate = true;
     flow(dt); cameraTo(dt);

@@ -260,8 +260,8 @@ export function makeFilm(renderer) {
       vec4 g = texture2D(tG, vUv); c += g.rgb * .85 + uSunC * vec3(1., .82, .6) * g.a * .085;
       c = aces(c * uExp);
       // [12] ÉTALONNAGE : ombres légèrement froides, lumières chaudes, couleurs denses, vignettage et grain très fin
-      float y = dot(c, vec3(.2126, .7152, .0722)); c += mix(vec3(-.004, .002, .014), mix(vec3(.022, .006, -.020), vec3(.010, .002, .004), uCold), smoothstep(.05, .75, y)); c = mix(vec3(y), c, 1.06); c = mix(c, c * c * (3. - 2. * c), .16);
-      c *= 1. - smoothstep(.10, .62, edge) * .42; c = pow(max(c, 0.), vec3(1. / 2.2)); c += (dice(gl_FragCoord.xy + fract(uT) * 61.7) - .5) * .024;
+      float y = dot(c, vec3(.2126, .7152, .0722)); c += mix(vec3(-.004, .002, .014), mix(vec3(.022, .006, -.020), vec3(.010, .002, .004), uCold), smoothstep(.05, .75, y)); c = mix(vec3(y), c, 1.17); c = mix(c, c * c * (3. - 2. * c), .16);
+      c *= 1. - smoothstep(.14, .62, edge) * .28; c = pow(max(c, 0.), vec3(1. / 2.2)); c += (dice(gl_FragCoord.xy + fract(uT) * 61.7) - .5) * .024;
       gl_FragColor = vec4(c, 1.); }`);
   const draw = (m, target) => { quad.material = m; renderer.setRenderTarget(target); renderer.render(scene, cam); };
   let size = '', samples = 4; const vp = new THREE.Matrix4(), s = new THREE.Vector3(), f = new THREE.Vector3();

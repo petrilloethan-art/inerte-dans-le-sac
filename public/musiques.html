@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Musiques · #inertedanslesac</title>
-<link rel="icon" href="/logo.svg">
+<title>Musiques · {{NOM}}</title>
+<script>window.JEU = {{JEU}};</script>
+<link rel="icon" href="{{ICONE}}">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=Barlow:wght@500;600;700&display=swap">
 <style>
 * { box-sizing: border-box; margin: 0; } body { background: #1c2528; color: #f1efe8; font: 500 16px/1.35 'Barlow', system-ui, sans-serif; padding: 24px clamp(14px, 4vw, 48px) 120px; }
@@ -24,7 +25,7 @@ footer { position: fixed; inset: auto 0 0; background: #172023f2; border-top: 1p
 <script>
 const M = Music, ici = document.querySelector('footer b'), vol = document.querySelector('input'); let ctx, lecteur;
 const GENRE = { nuit:'Nuit · tempo doux', virage:'Virage · club', port:'Port · rap mélodique', soleil:'Soleil · percussions', marseille: 'arcade marseillaise', planete: 'rap d’arcade', dembow: 'été, dembow', eurodance: 'eurodance', jersey: 'jersey club', console: 'vieille console', acide: 'électro', rai: 'raï d’arcade', trap: 'trap', hard: 'gros son', house: 'house', montee: 'montée', larme: 'triste' };
-const NOM = { lobby: 'Salon', scores: 'Classement', sante: 'On boit', roue: 'La roue', podium: 'Podium', victoire: 'Victoire', honte: 'Le dernier', generique: 'Fin de la partie' };
+const NOM = { lobby: 'Salon', scores: 'Classement', sante: SOIR ? 'On boit' : 'Bravo', roue: 'La roue', podium: 'Podium', victoire: 'Victoire', honte: 'Le dernier', generique: 'Fin de la partie' };
 const DUELS = ['rps', 'tug', 'cowboy', 'penalty', 'pong'], ARENES = ['sumo', 'light', 'tron', 'heli', 'hill', 'zombie', 'derby', 'fall', 'ice', 'lava', 'foot', 'snakes', 'archer', 'kart', 'jass'], QUESTIONS = ['quiz', 'estimate', 'vote', 'never', 'dilemma', 'count', 'bluff', 'author', 'spy', 'dare', 'seven', 'curse', 'draw', 'punch', 'mime'];
 const nom = n => NOM[n] || (DUELS.includes(n) ? DUEL[n === 'cowboy' ? 'draw' : n][0] : RULES[n]?.[0]) || n;
 const groupes = [['La soirée', Object.keys(NOM)], ['Karts, arènes et jass', ARENES], ['Mini-jeux', M.names.filter(n => !NOM[n] && ![...ARENES, ...DUELS, ...QUESTIONS].includes(n))], ['Duels', DUELS], ['Questions', QUESTIONS]];

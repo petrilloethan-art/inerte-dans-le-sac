@@ -6,6 +6,8 @@ const retrigger = (el, c) => { el.classList.remove(c); void el.offsetWidth; el.c
 // Un verre de fendant, pour l'équipe qui mène
 const FENDANT = '<svg class="fendant" viewBox="0 0 60 100" aria-label="Verre de fendant"><ellipse cx="30" cy="94" rx="19" ry="4.5" fill="#e6eef0" stroke="#33464c" stroke-width="2"/><path d="M30 60V92" stroke="#33464c" stroke-width="7" stroke-linecap="round"/><path d="M30 60V92" stroke="#e6eef0" stroke-width="3.4" stroke-linecap="round"/><path d="M10 6C6 36 12 58 30 61 48 58 54 36 50 6Z" fill="#f4fafb" fill-opacity=".38"/><path class="vin" d="M9 24C8 44 15 57 30 59 45 57 52 44 51 24Z" fill="#efd65c"/><ellipse class="vin" cx="30" cy="24" rx="21" ry="3.6" fill="#fbeb9a"/><path d="M10 6C6 36 12 58 30 61 48 58 54 36 50 6" fill="none" stroke="#33464c" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="30" cy="6" rx="20" ry="3.4" fill="#ffffff55" stroke="#33464c" stroke-width="2"/><path d="M16 14C14 30 16 42 22 50" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/><g fill="#fffbe0"><circle class="bulle" cx="26" cy="52" r="1.6"/><circle class="bulle" cx="36" cy="48" r="1.3"/><circle class="bulle" cx="31" cy="44" r="1.1"/></g></svg>';
 
+const VERRE = mots(FENDANT.replace('Verre de fendant', 'Verre de sirop').replace('#efd65c', '#e0475c').replace('#fbeb9a', '#f58a98'), FENDANT); // en famille, c'est du sirop
+
 // ---------- TV ----------
 let V = null;
 // Les points à la craie, comme sur l'ardoise : centaines en haut, cinquantaines sur la diagonale, vingtaines en bas
@@ -18,7 +20,7 @@ function openTv(app, s) {
   app.innerHTML = `<div class="jass"><div class="felt"><i class="motif"></i><b>JASS</b><div class="pli"></div><div class="donne"></div></div>
     <div class="ardoise"><h3></h3>${[0, 1].map(k => `<section class="e${k}"><span>${pair(g, k)}</span><b>0</b><div></div></section>`).join('')}</div>
     <div class="atout"><span></span><i></i><b></b></div>
-    ${g.map((p, i) => `<div class="place p${i} e${i & 1}"><div class="eventail"></div><div class="portrait"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg>${face(p.look)}</div><strong>${esc(p.name)}</strong><div class="verre">${FENDANT}</div><em></em></div>`).join('')}
+    ${g.map((p, i) => `<div class="place p${i} e${i & 1}"><div class="eventail"></div><div class="portrait"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg>${face(p.look)}</div><strong>${esc(p.name)}</strong><div class="verre">${VERRE}</div><em></em></div>`).join('')}
     <div class="milieu"></div></div>`;
   updateTv(app, s);
 }

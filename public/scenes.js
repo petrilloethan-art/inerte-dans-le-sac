@@ -61,12 +61,18 @@ async function ceremony(f, list) {
   const spot = q => (q ? `<div class="p${q.rank}">${body(q.look)}<strong>${esc(q.name)}</strong><em>${nf(q.score)}</em><i>${q.rank}</i></div>` : '');
   app.innerHTML = f.step === 'podium' ? `<div class="play"><h1>Le podium</h1><div class="podium">${spot(list[1])}${spot(list[0])}${spot(list[2])}</div></div>` : `<div class="play"><p class="kind">Le bon perdant</p><h1>${esc(p.name)}</h1><p class="solution">${esc(f.gages[f.i])}</p></div>`;
 }
+// Le camp vainqueur danse, l'autre regarde
+function crewEnd() {
+  const v = state.teams, [a, b] = v.map(t => t.score), w = a === b ? -1 : a > b ? 0 : 1, side = t => `<section class="crew${t} ${w === t ? 'win' : w < 0 ? '' : 'lose'}"><h2>${CREWS[t]}</h2><p class="num">${nf(v[t].score)}</p><div class="starters ${v[t].ids.length > 3 ? 'many' : ''}">${v[t].ids.map(player).map(p => `<div>${body(p.look)}<strong>${esc(p.name)}</strong></div>`).join('')}</div></section>`;
+  app.innerHTML = `<div class="play"><h1>${w < 0 ? 'Égalité parfaite !' : `Les ${CREWS[w]} gagnent !`}</h1><div class="crews over">${side(0)}${side(1)}</div></div>`; tune(523, 659, 784, 1046, 1318); if (w >= 0) confetti(5000);
+}
 function renderEnd() {
   const f = state.finale, list = [...state.players].sort((a, b) => b.score - a.score);
+  if (f?.step === 'teams' && state.teams) return crewEnd();
   if (f?.step === 'podium' || f?.step === 'shame') return ceremony(f, list);
   const hall = state.hall || [], sips = [...state.players].filter(p => p.sips).sort((a, b) => b.sips - a.sips)[0];
   const row = (rk, look, name, pts, extra = '') => `<li><b class="rk">${rk}</b>${face(look)}<span>${esc(name)}${extra}</span><b>${nf(pts)}</b></li>`;
-  app.innerHTML = `<div class="play totals"><section><h2>Cette partie</h2><ol class="rows ${list.length > 10 ? 'many' : ''}">${list.map(p => row(p.rank, p.look, p.name, p.score, p.sips ? ` <small>🍺 ${p.sips}</small>` : '')).join('')}</ol></section>${hall.length ? `<section><h2>Toute la soirée</h2><ol class="rows ${hall.length > 10 ? 'many' : ''}">${hall.slice(0, 20).map((h, i) => row(i + 1, h.look, h.name, h.points, ` <small>${h.wins ? `🏆 ${h.wins} · ` : ''}${h.games} partie${h.games > 1 ? 's' : ''}</small>`)).join('')}</ol></section>` : ''}${sips ? `<p class="rule">Plus grosse descente : ${esc(sips.name)}, ${sipText(sips.sips)}.</p>` : ''}</div>`;
+  app.innerHTML = `<div class="play totals">${crewBar()}${seriesLine()}<section><h2>Cette partie</h2><ol class="rows ${list.length > 10 ? 'many' : ''}">${list.map(p => row(p.rank, p.look, p.name, p.score, p.sips ? ` <small>🍺 ${p.sips}</small>` : '')).join('')}</ol></section>${hall.length ? `<section><h2>Toute la soirée</h2><ol class="rows ${hall.length > 10 ? 'many' : ''}">${hall.slice(0, 20).map((h, i) => row(i + 1, h.look, h.name, h.points, ` <small>${h.wins ? `🏆 ${h.wins} · ` : ''}${h.games} partie${h.games > 1 ? 's' : ''}</small>`)).join('')}</ol></section>` : ''}${sips ? `<p class="rule">Plus grosse descente : ${esc(sips.name)}, ${sipText(sips.sips)}.</p>` : ''}</div>`;
 }
 function fireworks() {
   const box = document.createElement('div'); box.className = 'fireworks'; box.innerHTML = Array.from({ length: 9 }, (_, i) => `<b style="left:${8 + (i * 41) % 84}%;top:${8 + (i * 23) % 40}%;--c:${['#dcaa56', '#cf7a68', '#92b088', '#90b6c5'][i % 4]};animation-delay:${i * 0.42}s">${Array.from({ length: 14 }, (_, k) => `<i style="--a:${k * 360 / 14}deg"></i>`).join('')}</b>`).join('');
