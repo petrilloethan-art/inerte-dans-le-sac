@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/famille.js && node test/minis.js && node test/musique.js && node test/circuits.js && node test/kart.js && node test/arene.js && node test/jass.js && node test/jass-partie.js && node test/robots.js && node test/soiree.js && node test/simulation.js && node test/reveillon.js 7 && node test/rotation.js 7 && node test/v22.js"
+    "test": "node test/famille.js && node test/minis.js && node test/musique.js && node test/circuits.js && node test/kart.js && node test/arene.js && node test/humain.js && node test/fin.js && node test/vehicules.js && node test/jass.js && node test/jass-partie.js && node test/robots.js && node test/gobelets.js && node test/soiree.js && node test/simulation.js && node test/reveillon.js 7 && node test/rotation.js 7 && node test/v22.js"
   },
   "engines": {
     "node": ">=20"

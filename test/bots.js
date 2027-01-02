@@ -34,6 +34,7 @@ for (let i = 0; i < Math.min(19, n); i++) {
     if (m.t === 'dash' && m.d.fan && m.d.trap && !m.d.end) { const l = m.d.order.filter(k => !m.d.out.includes(k) && !m.d.safe.includes(k)); if (l.length) answer({ throw: pickOne(l) }, 600 + Math.random() * 1800); return; } // spectateur d'une course
     if (m.t !== 'state') return;
     if (m.phase === 'drinks' && m.bar?.step === 'choose' && m.options && m.bar.no !== chosen) { chosen = m.bar.no; setTimeout(() => ws.send(JSON.stringify({ t: 'someone', id: m.options[Math.floor(Math.random() * m.options.length)].id })), 2500 + Math.random() * 2500); }
+    if (m.phase === 'drinks' && m.bar?.stage === 'pick' && (m.bar.id === m.me.id || m.bar.ids?.includes(m.me.id)) && m.bar.no !== chosen) { const { step, no } = m.bar; chosen = no; setTimeout(() => ws.readyState === 1 && ws.send(JSON.stringify({ t: step, v: Math.floor(Math.random() * 3) })), 1000 + Math.random() * 4000); }
     if (m.phase === 'bet' && m.grid && !m.racing && m.bet === null) setTimeout(() => ws.send(JSON.stringify({ t: 'bet', v: Math.floor(Math.random() * m.grid.length) })), 1000 + Math.random() * 4000);
     if (m.phase === 'bet' && m.duel && m.duel.side < 0 && m.duel.bet === null) setTimeout(() => ws.send(JSON.stringify({ t: 'bet', v: Math.random() < 0.6 ? 0 : 1 })), 1000 + Math.random() * 5000);
     if (m.phase === 'play' && m.duel) {

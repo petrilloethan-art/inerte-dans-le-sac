@@ -58,8 +58,8 @@ const CATALOG = { soir: catalogOf(true), famille: catalogOf(false) };
 
 const CAT_IDS = content.catalog.map(c => c.id), FAM_IDS = content.banks.famille.catalog.map(c => c.id), catIds = soir => (soir ? CAT_IDS : FAM_IDS);
 const DEFAULTS = { cats: [], minis: MINIS.filter(m => m !== 'jass'), // le jass prend plusieurs minutes : à cocher soi-même
-  favorites: [], duels: [...DUEL_IDS], mix: 'mix', count: 12, spicy: 0, auto: false, drink: true, teams: false, bots: 5, level: 1 };
-const FAM_DEFAULTS = { ...DEFAULTS, drink: false, cats: FAM_IDS.filter(id => !['dessin', 'mime', 'punch', 'imposteur', 'sept'].includes(id)) }, defaultsOf = soir => (soir ? DEFAULTS : FAM_DEFAULTS);
+  favorites: [], duels: [...DUEL_IDS], mix: 'mix', count: 12, spicy: 0, auto: false, drink: true, fate: 'cups', teams: false, bots: 5, level: 1 };
+const FAM_DEFAULTS = { ...DEFAULTS, drink: false, fate: undefined, cats: FAM_IDS.filter(id => !['dessin', 'mime', 'punch', 'imposteur', 'sept'].includes(id)) }, defaultsOf = soir => (soir ? DEFAULTS : FAM_DEFAULTS);
 const NO_BOTS = ['dessin', 'mime', 'imposteur', 'regle']; // épreuves qui n'ont de sens qu'entre humains
 const knownOf = soir => ['v14', ...MINIS, ...DUEL_IDS, ...catIds(soir)];
 const axis = v => (Number.isFinite(v) && Math.abs(v) <= 1.01 ? Math.round(v * 100) / 100 : undefined);
@@ -74,7 +74,7 @@ function cleanSettings(s, soir, old = defaultsOf(soir)) {
     spicy: (soir ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]).includes(s.spicy) ? s.spicy : old.spicy, // en famille : la difficulté des quiz
     progressive: typeof s.progressive === 'boolean' ? s.progressive : !!old.progressive,
     auto: typeof s.auto === 'boolean' ? s.auto : old.auto,
-    drink: soir && (typeof s.drink === 'boolean' ? s.drink : old.drink), teams: typeof s.teams === 'boolean' ? s.teams : !!old.teams,
+    drink: soir && (typeof s.drink === 'boolean' ? s.drink : old.drink), ...(soir && { fate: ['cups', 'wheels'].includes(s.fate) ? s.fate : old.fate || 'cups' }), teams: typeof s.teams === 'boolean' ? s.teams : !!old.teams,
     bots: Number.isInteger(s.bots) ? Math.min(MAX_BOTS, Math.max(0, s.bots)) : old.bots, level: [0, 1, 2].includes(s.level) ? s.level : old.level,
   };
 }
@@ -178,7 +178,7 @@ class Room {
   get humans() { return this.players.filter(p => p.ws && !p.bot); }
   get solo() { return this.players.some(p => p.bot); }
   get sober() { return this.solo && !!this.quick && this.humans.length < 2; } // un seul jeu contre des robots : sans gorgées
-  get seen() { return `${this.phase}${this.idx}${this.phase === 'drinks' ? '.' + this.barN : this.phase === 'end' ? this.finale?.step || '' : ''}`; }
+  get seen() { return `${this.phase}${this.idx}${this.phase === 'drinks' ? '.' + this.barN + (this.bar?.stage || '') : this.phase === 'end' ? this.finale?.step || '' : ''}`; }
   get auto() { return this.settings.auto; }
 
   setPhase(phase, ms, then) {
@@ -197,10 +197,10 @@ class Room {
     const r = this.round;
     const inRound = r && ['intro', 'bet', 'play', 'reveal'].includes(this.phase);
     return {
-      seen: this.seen, bar: this.phase === 'drinks' ? this.bar : null, finale: this.phase === 'end' ? this.finale : null,
+      t: 'state', seen: this.seen, bar: this.phase === 'drinks' ? this.barFor(null) : null, finale: this.phase === 'end' ? this.finale : null,
       rule: this.rule && this.idx <= this.rule.until && !['lobby', 'end'].includes(this.phase) && r?.type !== 'curse' ? this.rule.text : null,
       teams: this.teamView(), series: this.seriesView(), rematch: this.rematch || undefined, replay: this.canReplay() || undefined,
-      t: 'state', quick: this.quick, humans: this.humans.length, code: this.code, phase: this.phase, paused: this.paused, idx: this.idx, total: this.rounds.length,
+      quick: this.quick, humans: this.humans.length, code: this.code, phase: this.phase, paused: this.paused, idx: this.idx, total: this.rounds.length,
       double: this.double, go: this.go, kart: this.rounds.slice(Math.max(0, this.idx)).find(o => o.type === 'kart')?.map ?? null, fake: this.fake || undefined, racers: this.phase === 'play' && this.race ? this.race.racers : undefined, grid: this.gridView(), jass: this.phase === 'play' && this.jass ? this.jass.view() : undefined,
       remaining: this.endsAt && this.st?.stage !== 'hot' ? Math.max(0, this.endsAt - Date.now()) : 0,
       elapsed: Date.now() - this.startedAt,
@@ -223,7 +223,7 @@ class Room {
 
   pushTv() {
     send(this.tv, {
-      ...this.base(), st: this.stageView(null), settings: this.settings, hall: ['lobby', 'end'].includes(this.phase) ? this.hallView() : null, customCount: this.custom.length, chef: this.chef?.id, duel: this.duelView(null), bets: this.grid?.bets.size, result: this.phase === 'reveal' ? this.result : null,
+      ...this.base(), bar: this.phase === 'drinks' ? this.bar : null, st: this.stageView(null), settings: this.settings, hall: ['lobby', 'end'].includes(this.phase) ? this.hallView() : null, customCount: this.custom.length, chef: this.chef?.id, duel: this.duelView(null), bets: this.grid?.bets.size, result: this.phase === 'reveal' ? this.result : null,
       players: this.players.map(p => ({
         id: p.id, name: p.name, look: p.look, score: p.score, gain: p.gain, online: !!p.ws, done: this.isDone(p), rank: this.rankOf(p),
         sips: p.sips, immune: p.immune, bot: p.bot, team: p.team ?? undefined,
@@ -234,7 +234,7 @@ class Room {
     if (!p.ws) return;
     const reveal = this.phase === 'reveal';
     send(p.ws, {
-      ...this.base(), st: this.stageView(p), jass: this.phase === 'play' && this.jass ? this.jass.view(this.grid.ids.indexOf(p.id)) : undefined,
+      ...this.base(), bar: this.phase === 'drinks' ? this.barFor(p) : null, st: this.stageView(p), jass: this.phase === 'play' && this.jass ? this.jass.view(this.grid.ids.indexOf(p.id)) : undefined,
       me: { id: p.id, name: p.name, look: p.look, score: p.score, rank: this.rankOf(p), of: this.players.length, done: this.isDone(p), gain: p.gain,
         sips: p.sips, immune: p.immune, team: p.team ?? undefined },
       crew: this.chef === p && this.phase === 'teams' ? this.players.filter(o => isTeam(o.team)).map(o => ({ id: o.id, name: o.name, look: o.look, team: o.team })) : undefined,
@@ -720,7 +720,7 @@ class Room {
     if (!this.paused) return;
     this.paused = false;
     if (this.auto && this.phase === 'reveal') this.setPhase('reveal', 3000, () => this.drinks());
-    if (this.phase === 'drinks') this.nextStep();
+    if (this.phase === 'drinks') this.resumeStep();
     if (this.phase === 'teams') this.setPhase('teams', 12000, () => this.nextRound());
     if (this.auto && this.phase === 'scores') this.setPhase('scores', 5000, () => this.nextRound());
     this.push();
@@ -755,7 +755,7 @@ class Room {
     const side = this.duel?.ids.indexOf(id) ?? -1;
     if (side >= 0 && this.phase === 'play') this.duel.eng.forfeit(side);
     if (this.grid?.ids.includes(id)) send(this.tv, { t: 'pad', id, off: true });
-    this.players = this.players.filter(o => o !== p); this.jass?.nudge();
+    this.players = this.players.filter(o => o !== p); this.jass?.nudge(); this.leftTrio(id);
     this.answers.delete(id);
     if (this.st && this.phase === 'play' && !this.paused && this.st.hero?.id === id) { this.st.kind = 'pass'; this.reveal(); } else this.stageOver();
     if (p.ws) { send(p.ws, { t: 'kicked' }); p.ws.ctx = null; p.ws.close(); }
@@ -896,6 +896,7 @@ wss.on('connection', ws => {
       else if (m.t === 'bet') room.bet(player, m.v);
       else if (m.t === 'emote') { const now = Date.now(); if (room.phase === 'lobby' && /^[a-z]{2,10}$/.test(m.e) && now - (player.emoteAt || 0) > 350) { player.emoteAt = now; send(room.tv, { t: 'emote', id: player.id, e: m.e }); } }
       else if (m.t === 'someone') room.pickSomeone(player, m.id);
+      else if (m.t === 'cups' || m.t === 'gift') room.pickTrio(player, m.t, m.v);
       else if (m.t === 'look' && room.phase === 'lobby') { player.look = dress(room, m.look); room.pushTv(); room.pushPlayer(player); room.save(); }
       else if (room.chef !== player) return;
       else if (m.t === 'next') room.next(m.seen);

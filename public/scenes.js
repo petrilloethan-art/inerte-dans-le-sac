@@ -1,4 +1,4 @@
-// Grandes scènes de l'écran TV : les deux roues, ceux qui boivent, le champion, le dernier des derniers.
+// Grandes scènes de l'écran TV : les gobelets, le cadeau, les deux roues, ceux qui boivent, le champion, le dernier des derniers.
 const SPIN = 5200; // durée de rotation des roues, en ms
 const WHEEL_TEXT = { lose: ['1', '2', 'Sauvé !', '3', 'À deux', '1', 'Cul sec', 'Tous !'], win: ['Offre 2', 'Offre 1', 'Tournée', 'Offre 3', 'Immunité', 'Offre 2', 'Offre\u00a0un cul sec', '+300 pts'] };
 const WHEEL_COLOR = { lose: ['#b8574a', '#7f3b3f', '#6f8f66', '#97443f', '#b8574a', '#7f3b3f', '#4b2a35', '#97443f'], win: ['#dcaa56', '#92b088', '#90b6c5', '#c9903f', '#f1efe8', '#92b088', '#c9903f', '#90b6c5'] };
@@ -12,9 +12,11 @@ function pint(cls = '') {
   return `<svg class="pint ${cls}" viewBox="0 0 100 130"><defs><clipPath id="pc"><path d="M20 12H72L68 120H24Z"/></clipPath></defs><path d="M71 34H84Q96 34 96 50V74Q96 90 82 90H69" fill="none" stroke="#dfe9ea" stroke-width="7"/><g clip-path="url(#pc)"><rect x="10" y="10" width="80" height="115" fill="#ffffff22"/><g class="liquid"><rect x="10" y="22" width="80" height="110" fill="${cls.includes('water') ? '#90c4d8' : '#e0a336'}"/><path d="M10 22Q20 12 30 20T50 18T70 20T90 18V32H10Z" fill="#fff8ea"/></g>${[30, 42, 55, 62].map((x, i) => `<circle class="bub" cx="${x}" cy="112" r="${2 + i % 2}" fill="#fff9" style="animation-delay:${i * 0.35}s"/>`).join('')}</g><path d="M20 12H72L68 120H24Z" fill="none" stroke="#dfe9ea" stroke-width="5" stroke-linejoin="round"/></svg>`;
 }
 
-let spinning = 0;
+let spinning = 0, trioView = null; // trioView : met à jour l'étape affichée sans la redessiner
 function renderDrinks() {
-  const b = state.bar; cancelAnimationFrame(spinning); if (!b) return;
+  const b = state.bar; cancelAnimationFrame(spinning); trioView = null; if (!b) return;
+  if (b.step === 'cups') return renderCups(b);
+  if (b.step === 'gift') return renderGift(b);
   if (b.step === 'wheels') return renderWheels(b);
   if (b.step === 'choose') { const p = player(b.id); app.innerHTML = `<div class="play chooser"><div class="champ">${body(p.look)}</div><h1>${esc(p.name)}</h1><p class="solution">${esc(b.title)}</p><p class="rule">Choisis sur ton téléphone, vite !</p><div class="timer"><i></i></div></div>`; tune(440, 554, 659); return barTimer(); }
   const n = b.ids.length, sip = b.n === 'sec' ? 4 : b.n, gift = b.by ? (n === 1 ? `Cadeau de ${esc(player(b.by).name)}` : `${esc(player(b.by).name)} régale`) : '';
@@ -26,6 +28,65 @@ function renderDrinks() {
   app.querySelector('.pour').style.setProperty('--sips', Math.min(4, sip) || 1);
 }
 const barTimer = () => { const total = state.elapsed + state.remaining, end = deadline; clock = setInterval(() => { const i = $('.timer i'); if (i) i.style.transform = `scaleX(${Math.max(0, end - performance.now()) / total})`; }, 100); };
+
+// Trois gobelets identiques (CUP, common.js) sur trois places de couleur. Le serveur donne le contenu, les échanges et le temps écoulé.
+// Les distances sont en « --u », un centième de la hauteur de l'écran (style.css).
+const dose = n => (n === 'sec' ? 'Cul sec' : n ? sipText(n) : 'Sauvé'), soft = u => (u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2), part = (t, from, ms) => Math.min(1, Math.max(0, (t - from) / ms));
+const guarded = ids => (ids.length ? `<p class="rule">🛡️ ${firstNames(ids)} : immunité !</p>` : '');
+function renderCups(b) {
+  const head = id => `<li data-id="${esc(id)}">${face(player(id).look)}<strong class="${player(id).name.length > 7 ? 'long' : ''}">${esc(player(id).name)}</strong></li>`;
+  app.innerHTML = `<div class="play cups"><div class="tavern"><i></i></div><h1></h1>${b.saved.length > 2 ? `<p class="rule">🛡️ ${b.saved.length} joueurs : immunité !</p>` : guarded(b.saved)}<div class="timer"><i></i></div><ul class="waiting ${b.ids.length > 9 ? 'many' : ''}" style="--n:${b.ids.length}">${b.ids.map(head).join('')}</ul>
+    <div class="cup-table">${[0, 1, 2].map(i => `<i class="mat c${i}"></i><b class="dose"></b>`).join('')}${'<i class="shade"></i>'.repeat(3)}${`<div class="cup">${CUP}</div>`.repeat(3)}</div><div class="unders">${[0, 1, 2].map(i => `<ul class="c${i}"></ul>`).join('')}</div></div>`;
+  const el = app.querySelector('.cups'), cups = [...el.querySelectorAll('.cup')], shades = [...el.querySelectorAll('.shade')], doses = [...el.querySelectorAll('.dose')], unders = [...el.querySelectorAll('.unders ul')], u = v => `calc(${v.toFixed(3)} * var(--u))`;
+  let stage = '', t0 = 0, k = 1, heard = 0;
+  const label = list => doses.forEach((d, i) => { d.textContent = dose(list[i]); d.classList.toggle('safe', !list[i]); });
+  const draw = now => {
+    if (!el.isConnected || state.bar?.no !== b.no) return;
+    const t = (now - t0) * k, T = stage === 'mix' ? t : Infinity, down = soft(part(T, b.flip, 600)), up = stage === 'show' ? soft(part(t, 700, 450)) : 0, at = [0, 1, 2], x = [], deep = [0, 0, 0], far = [0, 0, 0];
+    for (const [a, c, from, ms] of b.swaps) { const u = soft(part(T, from, ms)), i = at.indexOf(a), j = at.indexOf(c); if (u >= 1) { at[i] = c; at[j] = a; } else if (u > 0) { x[i] = a + (c - a) * u; x[j] = c + (a - c) * u; deep[i] = Math.sin(Math.PI * u); deep[j] = -deep[i]; far[i] = far[j] = Math.abs(a - c) - 1; } }
+    // L'un passe devant, plus bas et plus grand ; l'autre derrière, plus haut et plus petit. Le grand échange contourne aussi le gobelet du milieu.
+    cups.forEach((c, i) => {
+      const d = deep[i], px = ((x[i] ?? at[i]) - 1) * 50, py = d * (d > 0 ? 14 + 7 * far[i] : 13 + 5 * far[i]), size = 1 + d * (d > 0 ? 0.15 + 0.08 * far[i] : 0.2 + 0.08 * far[i]), high = 8.5 * (1 - down) + Math.sin(Math.PI * down) * 5 + 17 * up;
+      c.style.transform = `translate(${u(px)}, ${u(py - high)}) scale(${size}) translateY(-50%) rotate(${180 * (1 - down)}deg) translateY(50%)`; c.style.zIndex = 3 + Math.round(d * 2);
+      c.querySelector('.up').style.opacity = down < 0.5 ? 1 : 0; c.querySelector('.down').style.opacity = down < 0.5 ? 0 : 1;
+      shades[i].style.transform = `translate(${u(px + high * 0.35)}, ${u(py + high * 0.08)}) scale(${size * (1 - high * 0.012)})`; shades[i].style.opacity = 1 - high * 0.032;
+    });
+    doses.forEach((d, i) => { const s = stage === 'show' ? up : 1 - down; d.style.transform = `translate(${u((i - 1) * 50)}) scale(${s})`; d.style.opacity = s; });
+    const n = stage === 'mix' ? (t > b.flip + 500) + b.swaps.filter(s => t > s[2]).length : stage === 'show' && t > 700 ? 99 : 0;
+    if (n > heard && !state.paused) { if (stage === 'show') { const r = Object.values(state.bar.picks).some(v => state.bar.end[v]); if (r) { beep(130, 0.5, 'sawtooth', 0.1, 0.16); tune(330, 262); } else tune(659, 784, 1046); } else if (n === 1) beep(150, 0.18, 'triangle', 0, 0.3); else beep(300 + n * 45, 0.11, 'sine', 0, 0.14); }
+    heard = Math.max(heard, n);
+    if (!state.paused && (stage === 'mix' ? t < b.mix : stage === 'show' && t < 1300)) spinning = requestAnimationFrame(draw);
+  };
+  trioView = v => {
+    if (v?.no !== b.no || !el.isConnected) return;
+    if (v.stage !== stage) {
+      const all = state.elapsed + state.remaining; stage = v.stage; cancelAnimationFrame(spinning);
+      t0 = performance.now() - state.elapsed; k = all ? { mix: b.mix, pick: 1000, show: 3400 }[stage] / all : 1; // le jeu accéléré des tests garde le même rythme
+      heard = stage === 'mix' ? b.swaps.filter(s => state.elapsed * k > s[2]).length : 0;
+      el.dataset.stage = stage; el.querySelector('h1').textContent = { mix: 'Suis les gobelets !', pick: 'Quel gobelet ?', show: 'Alors ?' }[stage]; label(stage === 'show' ? v.end : v.cups);
+      clearInterval(clock); if (stage === 'pick' && !state.paused) { tune(440, 659); barTimer(); } draw(performance.now());
+    }
+    // La tête de chacun se pose sous le gobelet choisi
+    for (const li of el.querySelectorAll('.waiting > li')) li.hidden = Object.hasOwn(v.picks, li.dataset.id) || !v.ids.includes(li.dataset.id);
+    const sizes = unders.map((ul, i) => v.ids.filter(id => v.picks[id] === i).length), crowd = sizes.some(n => n > 12); el.querySelector('.unders').style.gridTemplateColumns = sizes.map(n => u(n > 12 ? 82 : crowd ? 43 : 50)).join(' ');
+    unders.forEach((ul, i) => {
+      const ids = v.ids.filter(id => v.picks[id] === i), old = [...ul.children];
+      old.forEach(li => { if (!ids.includes(li.dataset.id)) li.remove(); });
+      ids.forEach(id => { if (old.some(li => li.dataset.id === id)) return; ul.insertAdjacentHTML('beforeend', head(id)); if (stage === 'pick') beep(620, 0.08, 'triangle', 0, 0.18); });
+      const cols = ids.length < 6 ? 3 : ids.length < 13 ? 4 : 7; ul.style.setProperty('--cols', cols); ul.style.setProperty('--rows', Math.ceil(ids.length / cols) || 1); ul.classList.toggle('many', ids.length > 5);
+    });
+  };
+  trioView(b);
+}
+// Le gagnant devant ses trois cadeaux
+function renderGift(b) {
+  const p = player(b.id), icon = t => (/cul sec/.test(t) ? '🥃' : t[0] === 'O' ? '🍺' : t[0] === 'T' ? '🍻' : t[0] === 'I' ? '🛡️' : '⭐');
+  app.innerHTML = `<div class="play gifts"><div class="champ">${body(p.look)}</div><h1>${esc(p.name)} choisit son cadeau</h1>${guarded(b.saved)}<ul class="gift-row">${b.gifts.map((t, i) => `<li class="c${i}"><i>${icon(t)}</i><b>${esc(t)}</b></li>`).join('')}</ul><div class="timer"><i></i></div></div>`;
+  const el = app.querySelector('.gifts'); let shown = false;
+  trioView = v => { if (v?.no !== b.no || v.stage !== 'show' || shown || !el.isConnected) return; shown = true; el.classList.add('done'); clearInterval(clock); el.querySelectorAll('li').forEach((li, i) => li.classList.toggle('on', i === v.picked)); tune(659, 784, 1046); };
+  if (b.stage === 'pick') { tune(523, 659, 784); if (!state.paused) barTimer(); }
+  trioView(b);
+}
 
 function renderWheels(b) {
   const col = (side, ids, i) => `<section class="spinner ${side}"><h2>${side === 'lose' ? (ids.length > 1 ? 'Les perdants' : 'Le perdant') : 'Le gagnant'}</h2><div class="who-spins">${ids.slice(0, 6).map(id => `<div>${body(player(id).look)}<strong>${esc(player(id).name)}</strong></div>`).join('')}${ids.length > 6 ? `<em>+${ids.length - 6}</em>` : ''}</div><div class="wheel-box"><b class="pin"></b>${wheelSVG(side)}</div><p class="fate" data-i="${i}">&nbsp;</p></section>`;

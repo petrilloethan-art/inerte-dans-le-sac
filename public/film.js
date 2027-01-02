@@ -88,9 +88,9 @@ function* recipe() {
 
 // ---------- Réglages partagés par toutes les matières ----------
 const vec = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }), tone = () => ({ value: new THREE.Color() });
-export const U = { uT: { value: 0 }, uLod: { value: 90 }, uFrost: { value: 0 }, uStars: { value: 0 }, uAuro: { value: 0 }, uFill: tone(), uSun: vec(0, 1, 0), uSunC: tone(), uAirA: tone(), uAirB: tone(), uAirP: { value: new THREE.Vector4() }, uNoise: { value: null }, uAO: { value: null }, uAOB: { value: new THREE.Vector4(0, 0, 1, 1) }, uLamp: tone(), uHeadP: vec(), uHeadD: vec(0, 0, 1), uHeadC: tone(), uSkyL: tone(), uSkyP: tone(), uSkyM: tone(), uSkyZ: tone(), uCloudL: tone(), uCloudS: tone() };
+export const U = { uT: { value: 0 }, uNet: { value: 0 }, uLod: { value: 90 }, uFrost: { value: 0 }, uStars: { value: 0 }, uAuro: { value: 0 }, uFill: tone(), uSun: vec(0, 1, 0), uSunC: tone(), uAirA: tone(), uAirB: tone(), uAirP: { value: new THREE.Vector4() }, uNoise: { value: null }, uAO: { value: null }, uAOB: { value: new THREE.Vector4(0, 0, 1, 1) }, uLamp: tone(), uHeadP: vec(), uHeadD: vec(0, 0, 1), uHeadC: tone(), uSkyL: tone(), uSkyP: tone(), uSkyM: tone(), uSkyZ: tone(), uCloudL: tone(), uCloudS: tone() };
 const HEAD = /* glsl */`
-uniform vec3 uFill, uSun, uSunC, uAirA, uAirB, uLamp, uHeadP, uHeadD, uHeadC; uniform vec4 uAirP, uAOB; uniform sampler2D uAO, uNoise; uniform float uT, uFrost;
+uniform vec3 uFill, uSun, uSunC, uAirA, uAirB, uLamp, uHeadP, uHeadD, uHeadC; uniform vec4 uAirP, uAOB; uniform sampler2D uAO, uNoise; uniform float uT, uFrost, uNet;
 // [10] Brume : plus dense en bas, dorée quand on regarde vers le soleil
 vec3 air(vec3 c, vec3 w) {
   vec3 d = w - cameraPosition; float l = max(length(d), .001); vec3 v = d / l; float b = uAirP.y, y = v.y * b;
@@ -159,7 +159,7 @@ export function cine(mat, o = {}) {
       .replace('#include <opaque_fragment>', `${o.mirror ? `{ // [7] Reflet : la scène vue par en dessous, brouillée par la rugosité du sol
   vec4 m = uMirM * vec4(vW, 1.); vec3 V = normalize(cameraPosition - vW), Nw = (vec4(normal, 0.) * viewMatrix).xyz; float fr = .04 + .96 * pow(1. - saturate(dot(Nw, V)), 5.), wet = ${o.mirror};
   if (uMirK.x > 0.) { float k = saturate(wet * (uMirK.x + fr * uMirK.y)); outgoingLight = outgoingLight * (1. - k * .35) + textureLod(uMir, clamp(m.xy / m.w + Nw.xz * .05, .002, .998), uMirK.z * (1.6 - wet)).rgb * k; }
-}\n` : ''}#include <opaque_fragment>\n gl_FragColor.rgb = air(gl_FragColor.rgb, vW);${o.kart ? '\n gl_FragColor.a = 0.; // le pilote reste net dans le flou de vitesse [11]' : ''}`)
+}\n` : ''}#include <opaque_fragment>\n gl_FragColor.rgb = air(gl_FragColor.rgb, vW);${o.kart ? '\n gl_FragColor.a = uNet; // le pilote reste net dans le flou de vitesse [11]' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color || ''}`);
     if (lit) f = f.replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${SOFT}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.rough || ''}`)
@@ -209,10 +209,43 @@ export const stuff = (o = {}, c = {}) => pbr({ vertexColors: true, side: THREE.D
 
 // [3] Carrosserie vernie, chrome et pneus dans une seule matière : chaque sommet porte sa rugosité, son métal et son vernis
 // Une rugosité négative veut dire « lampe allumée » : phares, néons
+// « fini » ajoute le détail : x dit la matière (voir vehicules.js), yz une place dans la planche de décalcomanies ou un rang de couture
+const DECAL = { value: null }; export const decals = t => { DECAL.value = t; };
+const FINI = /* glsl */`varying vec3 vPbr, vFini; uniform sampler2D uDecal; float fR, fB, fM;
+float trait(float v, float w) { float a = fwidth(v); return (1. - smoothstep(w, w + a + .004, abs(v))) * min(1., w * 2.5 / (a + .0001)); }
+float cadre(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+void finition(inout vec3 c) {
+  float k = vFini.x; vec3 p = vL; vec4 dec = texture2D(uDecal, vFini.yz); fR = fB = fM = 0.;
+  float n = texture2D(uNoise, p.zy * .31 + p.x * .23).r - .5, g = texture2D(uNoise, p.zy * 2.3 + p.xx * 1.7).g - .5, near = 1. / (1. + length(vViewPosition) * .06);
+  if (k < .5) {} else if (k < 1.5 || k > 9.5 && k < 10.5) { // peinture : paillettes, un peu de poussière en bas, et les jointures de la voiture
+    c *= 1. + g * .10; float dust = smoothstep(1.25, .45, p.y) * (.35 + n); c = mix(c, vec3(.30, .25, .18), .30 * clamp(dust, 0., 1.)); fR = .35 * clamp(dust, 0., 1.) + g * .05;
+    if (k > 5.) { float s = trait(cadre(vec2(p.z + .24, p.y - 1.30), vec2(.80, .66), .16), .011) * step(1.25, abs(p.x)) * step(p.y, 1.75);
+      s = max(s, trait(cadre(vec2(p.x, p.z - 1.92), vec2(1.0 - .10 * (p.z - 1.), 1.0), .22), .011) * step(1.12, p.y)); s = max(s, trait(cadre(vec2(p.x, p.z + 2.38), vec2(.98, .62), .2), .011) * step(1.0, p.y)); c *= 1. - .86 * s; fB -= s * .010; } }
+  else if (k < 2.5) { // pneu de route : rainures, flanc à anneaux et lettres moulées
+    float r = length(p.yz), a = atan(p.y, p.z) / 6.2832, t = smoothstep(.95, .975, r), ax = abs(p.x); c *= 1. + n * .3; float h = max(trait(ax - .11, .022), trait(ax - .005, .016)); h = max(h, smoothstep(.34, .42, abs(fract(a * 34. + ax * 2.2) - .5)) * smoothstep(.13, .16, ax)); c *= 1. - .62 * h * t; fB -= h * t * .02;
+    float s = 1. - t, l = step(.69, r) * step(r, .80) * step(.5, fract(a * 2.)) ; vec2 q = vec2(a * 46., 0.); float le = l * step(.24, fract(q.x)) * step(.18, fract(sin(floor(q.x) * 12.9) * 43758.5)) ; c = mix(c, c * 1.75 + .012, le * s * .8); fB += s * (le * .006 + .005 * step(.5, fract(r * 26.)) * step(.83, r)); c = mix(c, vec3(.17, .15, .12), .22 * t); }
+  else if (k < 3.5) { c *= 1. + n * .5 + g * .3; c = mix(c, vec3(.16, .115, .07), .45 * smoothstep(-.05, .25, n + g * .4)); fB = g * .012; }   // pneu à crampons, terreux
+  else if (k < 4.5) { float u = fract(vFini.y), s = min(u, 1. - u); c *= 1. + g * .16; if (vFini.y > .001) { c *= .62 + .38 * smoothstep(0., .13, s); fB += .022 * sqrt(clamp(s * 4., 0., 1.)); } fB += g * .0035; fR = g * .12; }        // cuir, plis rembourrés
+  else if (k < 5.5) { float v = texture2D(uNoise, vec2(vFini.y * .35, vFini.z * 2.4)).g, w = texture2D(uNoise, vec2(vFini.y * .9, vFini.z * 7.)).b; c *= .55 + v * .75 + (w - .5) * .25; fB = v * .008; }                                       // bois
+  else if (k < 6.5) { c = mix(c, dec.rgb, dec.a); }                                                                                             // plaque, cadrans, numéros
+  else if (k < 7.5) { vec2 q = p.xz * 9. + n * 3.; float b = texture2D(uNoise, q * .11).g, d = texture2D(uNoise, p.xy * .9 + p.z).g; c *= .86 + .26 * d; fB = (b + d) * .03; fR = (b - .5) * .3; }                                           // mousse
+  else if (k < 8.5) { vec2 q = abs(fract(vFini.yz) - .5); float s = smoothstep(.30, .40, max(q.x, q.y * .9)); c = mix(c * .10, c, s); fB = s * .012; fM = -.5 * (1. - s); }                                                                                  // radiateur, grille
+  else if (k < 9.5) { c *= 1. + n * .22 + g * .2; fR = g * .22 + n * .1; fB = g * .005; }                                                          // fonte d'alu, plastique grainé
+  else if (k < 11.5) { c = mix(c, vec3(.93, .72, .40), smoothstep(.10, .0, abs(p.x)) * .8 * smoothstep(.9, 1., length(p.yz))); c *= 1. + n * .35 + g * .1; fB = g * .012; }                                                                 // pâte du donut
+  else if (k < 12.5) { fB = (n * .6 + g * .1) * .02; }                                                                                              // glaçage
+  else if (k < 13.5) { vec2 q = vec2(p.x + p.z, p.y + p.z) * 22.; float w = sin(q.x * 6.2832) * sin(q.y * 6.2832); c *= .9 + .12 * w + n * .25; fB = w * .002; }                                                                                       // toile
+  fB *= near; fR *= step(0., vPbr.x);
+}`;
 export const paintwork = foot => cine(new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, clearcoat: 1, clearcoatRoughness: 0.05 }), {
-  key: 'kart', kart: true, foot, dark: 0.3, vpars: 'attribute vec3 pbr; varying vec3 vPbr;', vert: 'vPbr = pbr;', pars: 'varying vec3 vPbr;',
-  rough: 'roughnessFactor = max(vPbr.x, .05);', glow: 'totalEmissiveRadiance += diffuseColor.rgb * (vPbr.x < 0. ? vec3(5.) : uFill);', metal: 'metalnessFactor = vPbr.y;', coat: 'material.clearcoat *= vPbr.z;',
+  key: 'kart', kart: true, foot, dark: 0.3, vpars: 'attribute vec3 pbr, fini; varying vec3 vPbr, vFini;', vert: 'vPbr = pbr; vFini = fini;', pars: FINI, uniforms: { uDecal: DECAL }, color: 'finition(diffuseColor.rgb);', normal: 'normal = bumpy(normal, fB, 1.); nonPerturbedNormal = normal;',
+  rough: 'roughnessFactor = clamp(vPbr.x + fR, .05, 1.);', glow: 'totalEmissiveRadiance += diffuseColor.rgb * (vPbr.x < 0. ? vec3(-5. * vPbr.x) : uFill);', metal: 'metalnessFactor = clamp(vPbr.y + fM, 0., 1.);', coat: 'material.clearcoat *= vPbr.z;',
 });
+
+// Sans décor autour (garage du téléphone) : un petit bruit, pas d'occlusion, pas de brume, une lumière d'appoint neutre
+export function studio() {
+  if (!U.uNoise.value) { const n = 128, d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / n, v = y / n, i = (y * n + x) * 4; d[i] = clamp(0.5 + layers(u, v, 4, 4) * 0.72, 0, 1) * 255; d[i + 1] = clamp(0.5 + layers(u + 0.37, v + 0.11, 8, 3) * 0.78, 0, 1) * 255; d[i + 2] = clamp(1 - Math.abs(layers(u + 0.71, v + 0.53, 5, 3)) * 3.2, 0, 1) * 255; d[i + 3] = 255; } U.uNoise.value = Object.assign(new THREE.DataTexture(d, n, n), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true }); }
+  if (!U.uAO.value) U.uAO.value = Object.assign(new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1), { needsUpdate: true }); U.uFill.value.set(0.05, 0.05, 0.06); U.uNet.value = 1; // pas de flou de vitesse ici : la transparence sert à voir la page derrière
+}
 
 // ---------- Développement du film : ce que voit la caméra → l'image à l'écran ----------
 const TRI = new THREE.BufferGeometry(); TRI.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));

@@ -3,6 +3,7 @@
 // Image « cinéma » : voir la liste des douze techniques, [1] à [12], en tête de film.js.
 import * as THREE from '/three.module.js';
 import { merge, buildRide, fineWheel, DRINK, tuner } from '/rides.js';
+import { prepare, doucement } from '/vehicules.js';
 import { buildWorld, cowParts } from '/valais3d.js';
 import { U, stuff, plain, paintwork, cine, makeFilm } from '/film.js';
 import { boulder, earth, beam } from '/nature.js';
@@ -27,7 +28,7 @@ function start(map) {
 // Tout de suite, sans rendre la main : au départ d'une course
 export function preload(map = 0) { try { start(map); while (work) { const r = work.steps.next(); if (r.done) { stage = r.value; work = null; } } } catch (e) { console.error(e); work = null; return null; } return stage; }
 // En douceur, par petites étapes : pendant le salon et les pauses, jamais pendant une épreuve
-export async function warm(map = 0, calm = () => true) { try { start(map); const mine = work; while (work && work === mine) { if (!calm()) { await new Promise(ok => setTimeout(ok, 400)); continue; } const r = work.steps.next(); if (r.done) { stage = r.value; work = null; } else await (r.value || new Promise(ok => setTimeout(ok, 16))); } } catch (e) { console.error(e); work = null; } }
+export async function warm(map = 0, calm = () => true) { try { start(map); const mine = work; while (work && work === mine) { if (!calm()) { await new Promise(ok => setTimeout(ok, 400)); continue; } const r = work.steps.next(); if (r.done) { stage = r.value; work = null; } else await (r.value || new Promise(ok => setTimeout(ok, 16))); } await doucement(prepare(), calm); } catch (e) { console.error(e); work = null; } }
 function* createStage() {
   const canvas = document.createElement('canvas'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   if (work) work.renderer = renderer; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setScissorTest(true); // [6] PCF adouci : l'ancien « PCFSoft » de Three.js porte maintenant ce nom
@@ -87,7 +88,7 @@ function* createStage() {
   scene.updateMatrixWorld(true); scene.traverse(o => { if (o.isInstancedMesh || (o.isMesh && !o.parent?.parent)) o.matrixAutoUpdate = o.matrixAutoUpdate && !o.isInstancedMesh; }); scene.matrixWorldAutoUpdate = false;
   const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 2600); cam.layers.enable(1);
   // Une première image cachée : les matières et les ombres sont prêtes avant le départ, donc pas d'à-coup
-  { const p = C.pos(-20, 0, 6); cam.position.set(p.x, p.y, p.z); const o = C.pos(20, 0, 3); cam.lookAt(o.x, o.y, o.z); cam.updateMatrixWorld(); renderer.setSize(320, 180, false); renderer.setViewport(0, 0, 320, 180); renderer.setScissor(0, 0, 320, 180); for (const m of [boxes, barrels, rolls, rocks, herd, shades, bananas, beers, missiles, bombs, blobs, ...wheels]) m.count = 1; const all = [], pose = buildRide({ ride: 0, wheels: 2, rideC: 1 }, paint3), lamp = beam(); pose.g.position.set(o.x, o.y - 3, o.z); pose.g.add(lamp); pose.g.traverse(q => { if (q.isMesh) { q.receiveShadow = q.castShadow = true; q.layers.enable(3); } }); scene.add(pose.g); pose.g.updateMatrixWorld(true); puff(o.x, o.y, o.z, { n: 3 }); flow(0.001); world.follow(o.x, o.y, o.z); scene.traverse(q => { if (q.frustumCulled && q.isMesh) { q.frustumCulled = false; all.push(q); } }); yield; if (film) { renderer.setRenderTarget(film.rt); yield renderer.compileAsync(scene, cam); } film ? film.shot(scene, cam, {}, [0, 0, 320, 180]) : renderer.render(scene, cam); yield; world.cull(cam.position); world.mirror(cam, true); yield; film ? film.shot(scene, cam, {}, [0, 0, 320, 180]) : renderer.render(scene, cam); all.forEach(q => { q.frustumCulled = true; }); scene.remove(pose.g); pose.dispose(); parts.forEach(p => { p.t = 0; }); }
+  { const p = C.pos(-20, 0, 6); cam.position.set(p.x, p.y, p.z); const o = C.pos(20, 0, 3); cam.lookAt(o.x, o.y, o.z); cam.updateMatrixWorld(); renderer.setSize(320, 180, false); renderer.setViewport(0, 0, 320, 180); renderer.setScissor(0, 0, 320, 180); for (const m of [boxes, barrels, rolls, rocks, herd, shades, bananas, beers, missiles, bombs, blobs, ...wheels]) m.count = 1; const all = [], pose = buildRide({ ride: 3, wheels: 2, rideC: 1 }, paint3), lamp = beam(); pose.g.position.set(o.x, o.y - 3, o.z); pose.g.add(lamp); pose.g.traverse(q => { if (q.isMesh) { q.receiveShadow = q.castShadow = true; q.layers.enable(3); } }); scene.add(pose.g); pose.g.updateMatrixWorld(true); puff(o.x, o.y, o.z, { n: 3 }); flow(0.001); world.follow(o.x, o.y, o.z); scene.traverse(q => { if (q.frustumCulled && q.isMesh) { q.frustumCulled = false; all.push(q); } }); yield; if (film) { renderer.setRenderTarget(film.rt); yield renderer.compileAsync(scene, cam); } film ? film.shot(scene, cam, {}, [0, 0, 320, 180]) : renderer.render(scene, cam); yield; world.cull(cam.position); world.mirror(cam, true); yield; film ? film.shot(scene, cam, {}, [0, 0, 320, 180]) : renderer.render(scene, cam); all.forEach(q => { q.frustumCulled = true; }); scene.remove(pose.g); pose.dispose(); parts.forEach(p => { p.t = 0; }); }
   return { map: C.map, trail, canvas, renderer, film, paint3, wheels, world, scene, cam, lay, solid, boxes, barrels, cows, herd, rolls, rocks, shades, bananas, beers, missiles, bombs, blobs, puff, flow, pm, parts, bubbleM, bubbleG, P };
 }
 
@@ -128,7 +129,7 @@ export function openRace(root, { racers, items, on, map: circuitNo = 0 }) {
     const ride = buildRide(racers[k.i].look, S.paint3), G = new THREE.Group(), blob = new THREE.Object3D(), tag = nameTag(racers[k.i].name, colorOf(k)), bubble = new THREE.Mesh(S.bubbleG, S.bubbleM);
     ride.g.rotation.order = 'YXZ'; ride.g.scale.setScalar(1.1); bubble.position.y = 2.6; tag.position.y = 7.6; blob.position.y = 0.12; bubble.visible = false; G.rotation.order = 'YXZ';
     G.add(ride.g, bubble, tag, blob); S.scene.add(G);
-    ride.g.traverse(o => { if (o.isMesh) { o.receiveShadow = o.castShadow = true; o.layers.set(1); o.layers.enable(3); } }); // [6] ombre portée mobile
+    ride.g.traverse(o => { if (o.isMesh) { o.receiveShadow = o.castShadow = !o.userData.verre; o.layers.set(1); o.layers.enable(3); } }); // [6] ombre portée mobile
     const lamps = ride.lamps.map(([x, y, z]) => { const b = beam(); b.position.set(x, y, z); b.rotation.x = 0.05; ride.tilt.add(b); return b; }); // [10] phares
     bubble.layers.set(1); return { ride, G, blob, lamps, dust: 0, tag, bubble, yaw: 0, lean: 0, pitch: 0, roll: 0 };
   });

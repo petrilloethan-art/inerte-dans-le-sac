@@ -1,5 +1,8 @@
-// Véhicules, roues et pilotes en 3D. Utilisé par la course et par le garage du téléphone.
+// Outils 3D partagés, garage du téléphone et verres. Les véhicules eux-mêmes sont dans vehicules.js.
 import * as THREE from '/three.module.js';
+import { buildRide, roue, prepare } from '/vehicules.js';
+import { paintwork, studio } from '/film.js';
+export { buildRide, roue as fineWheel };
 const { COLORS, SKINS } = window.Looks;
 
 // Assemble plusieurs formes colorées en une seule, pour garder un affichage fluide.
@@ -40,68 +43,10 @@ export function tuner(levels) {
     return q;
   } };
 }
-let FINE = 1; // 2 : formes bien plus rondes, pour l'image cinéma
-const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), ball = (r = 1) => (FINE > 1 && r < 0.3 ? new THREE.SphereGeometry(r, 10, 7) : new THREE.SphereGeometry(r, 16 * FINE, 12 * FINE)), tube = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n > 8 ? n * FINE : n), ring = (r, t, arc) => new THREE.TorusGeometry(r, t, FINE > 1 && t < 0.12 ? 6 : 8 * FINE, r < 0.4 ? 14 : 20 * FINE, arc);
-const pill = (r, h) => new THREE.CapsuleGeometry(r, h, r < 0.3 ? 4 : 4 * FINE, r < 0.3 ? 10 : 12 * FINE);
-// Contour aux coins arrondis
-const soft = (pts, r = 0.32) => { const s = new THREE.Shape(), n = pts.length; pts.forEach((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], to = q => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(0.45, r / l); return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; }, u = to(a), v = to(b); i ? s.lineTo(...u) : s.moveTo(...u); s.quadraticCurveTo(...p, ...v); }); s.closePath(); return s; };
-// Carrosserie arrondie, dessinée vue de dessus puis épaissie.
-const slab = (pts, h) => new THREE.ExtrudeGeometry(FINE > 1 ? soft(pts) : new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth: h, bevelSize: 0.2, bevelThickness: 0.2, bevelSegments: FINE > 1 ? 6 : 3, curveSegments: 6 }).rotateX(Math.PI / 2).translate(0, h, 0);
-const HALF_PI = Math.PI / 2, INK = '#20263f', STEEL = '#c9d0e4', CREAM = '#fff6df';
-
-const RIDES = [
-  { // Kart
-    seat: [1.55, -0.7], lean: 0.1, wheels: [[-1.6, 0.72, 1.6, 0.72], [1.6, 0.72, 1.6, 0.72], [-1.7, 0.85, -1.6, 0.85], [1.7, 0.85, -1.6, 0.85]],
-    body: c => [[slab([[-1.1, -2.2], [1.1, -2.2], [1.25, 0.2], [0.7, 2.5], [-0.7, 2.5], [-1.25, 0.2]], 0.55), c, 0, 0.55], [slab([[-0.45, 0], [0.45, 0], [0.3, 2.3], [-0.3, 2.3]], 0.3), CREAM, 0, 1.05, 0.1, 0.12], [box(3.4, 0.25, 0.7), INK, 0, 0.65, 2.75], [box(2, 1.5, 0.45), INK, 0, 1.75, -1.75, -0.15],
-      [box(0.2, 1.1, 0.3), INK, -1, 1.9, -2.2], [box(0.2, 1.1, 0.3), INK, 1, 1.9, -2.2], [box(3.3, 0.2, 0.95), c, 0, 2.5, -2.4, -0.1], [ring(0.55, 0.11), INK, 0, 1.75, 0.75, -0.6], [tube(0.22, 0.28, 1.1), STEEL, -0.6, 0.95, -2.6, HALF_PI], [tube(0.22, 0.28, 1.1), STEEL, 0.6, 0.95, -2.6, HALF_PI]],
-    glow: [[ball(0.2), '#fff3b0', -0.5, 1, 2.6], [ball(0.2), '#fff3b0', 0.5, 1, 2.6]],
-  },
-  { // Moto
-    seat: [2.1, -0.55], lean: 0.42, wheels: [[0, 1, 1.95, 1], [0, 1, -1.8, 1]],
-    body: c => [[ball(), c, 0, 2.05, 0.45, 0.15, 0, 0, 0.62, 0.55, 1.05], [box(0.9, 0.3, 1.9), INK, 0, 1.95, -0.95, 0.08], [box(0.75, 0.9, 1.3), '#59618a', 0, 1.15, 0.05], [ball(), c, 0, 2.2, -1.95, 0.3, 0, 0, 0.45, 0.3, 0.75], [ball(), c, 0, 2.25, 1.5, 0, 0, 0, 0.6, 0.7, 0.55],
-      [tube(0.11, 0.11, 2.1), STEEL, -0.4, 1.7, 1.65, -0.35], [tube(0.11, 0.11, 2.1), STEEL, 0.4, 1.7, 1.65, -0.35], [tube(0.1, 0.1, 2.3), INK, 0, 2.7, 1.15, 0, 0, HALF_PI], [tube(0.2, 0.26, 2.2), STEEL, 0.6, 0.85, -1.3, HALF_PI], [tube(0.2, 0.26, 2.2), STEEL, -0.6, 0.85, -1.3, HALF_PI], [box(0.8, 0.12, 1.5), c, 0, 2.08, 2, 0.1]],
-    glow: [[ball(0.32), '#fff3b0', 0, 2.25, 1.95], [box(0.5, 0.18, 0.1), '#ff3b3b', 0, 2.25, -2.65]],
-  },
-  { // Quad
-    seat: [2.3, -0.5], lean: 0.12, wheels: [[-1.55, 1.05, 1.65, 1.05], [1.55, 1.05, 1.65, 1.05], [-1.55, 1.05, -1.65, 1.05], [1.55, 1.05, -1.65, 1.05]],
-    body: c => [[box(1.2, 0.9, 3.8), '#59618a', 0, 1.3], [box(1.1, 0.4, 2), INK, 0, 2.15, -0.7], [ball(), c, 0, 2, 0.95, 0, 0, 0, 0.75, 0.6, 0.95], ...[-1.55, 1.55].flatMap(x => [1.65, -1.65].map(z => [ring(1.3, 0.24, Math.PI), c, x, 1.05, z, 0, HALF_PI, 0, 1, 1, 2.2])),
-      [tube(0.1, 0.1, 2.6), INK, 0, 2.85, 0.95, 0, 0, HALF_PI], [tube(0.12, 0.12, 1.1), STEEL, 0, 2.4, 1.1, -0.35], ...[-0.9, -0.3, 0.3, 0.9].map(x => [box(0.12, 0.12, 1.2), INK, x, 2.25, -2.1]), [box(2, 0.12, 0.12), INK, 0, 2.25, -2.7], [box(1.7, 0.25, 0.25), STEEL, 0, 1.2, 2.5]],
-    glow: [[ball(0.26), '#fff3b0', -0.6, 1.75, 2.1], [ball(0.26), '#fff3b0', 0.6, 1.75, 2.1]],
-  },
-  { // Voiture cabriolet
-    seat: [1.75, -0.55], lean: 0.07, wheels: [[-1.55, 0.8, 1.7, 0.8], [1.55, 0.8, 1.7, 0.8], [-1.55, 0.8, -1.7, 0.8], [1.55, 0.8, -1.7, 0.8]],
-    body: c => [[slab([[-1.45, -2.75], [1.45, -2.75], [1.55, 0], [1.3, 2.8], [-1.3, 2.8], [-1.55, 0]], 0.75), c, 0, 0.65], [slab([[-1.15, 0], [1.15, 0], [0.95, 1.7], [-0.95, 1.7]], 0.25), c, 0, 1.35, 0.95, 0.08], [box(2.3, 0.35, 1.9), INK, 0, 1.45, -0.7], [box(2.5, 1.1, 0.4), CREAM, 0, 1.95, -1.65, -0.12], [box(0.5, 0.06, 5.6), CREAM, 0, 1.66, 0.1],
-      [box(2.5, 0.12, 0.12), STEEL, 0, 2.5, 0.65], [box(0.12, 0.95, 0.12), STEEL, -1.2, 2.05, 0.8, -0.3], [box(0.12, 0.95, 0.12), STEEL, 1.2, 2.05, 0.8, -0.3], [box(3, 0.3, 0.3), STEEL, 0, 0.75, 3], [box(3, 0.3, 0.3), STEEL, 0, 0.75, -2.95], [ring(0.5, 0.1), INK, 0, 2, 0.3, -0.5]],
-    glow: [[ball(0.3), '#fff3b0', -0.95, 1.15, 2.85], [ball(0.3), '#fff3b0', 0.95, 1.15, 2.85], [box(0.6, 0.25, 0.1), '#ff3b3b', -0.9, 1.15, -3], [box(0.6, 0.25, 0.1), '#ff3b3b', 0.9, 1.15, -3]],
-  },
-  { // Baignoire à roulettes
-    seat: [1.5, -0.6], lean: 0.16, wheels: [[-1.35, 0.55, 1.6, 0.55], [1.35, 0.55, 1.6, 0.55], [-1.35, 0.55, -1.6, 0.55], [1.35, 0.55, -1.6, 0.55]],
-    body: c => [[new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, HALF_PI, HALF_PI), c, 0, 2.3, 0, 0, 0, 0, 1.6, 1.75, 2.7], [ring(1, 0.09), CREAM, 0, 2.3, 0, HALF_PI, 0, 0, 1.62, 2.72, 1.8], [new THREE.CircleGeometry(1, 24), '#e6f7ff', 0, 2.15, 0, -HALF_PI, 0, 0, 1.5, 2.55, 1],
-      ...[[-0.8, 1.2, 0.4], [0.2, 1.7, 0.5], [0.9, 1, 0.42], [-0.3, 1.1, 0.35], [-0.95, -1.4, 0.45], [0.8, -1.6, 0.5], [0, -2, 0.4], [1.05, 0, 0.35], [-1.1, 0.1, 0.38]].map(([x, z, r]) => [ball(r), '#ffffff', x, 2.25, z]),
-      [tube(0.13, 0.13, 1.2), '#ffd23f', 0, 2.8, 2.75], [tube(0.13, 0.13, 0.7), '#ffd23f', 0, 3.35, 2.5, HALF_PI], [ball(0.34), '#ffd23f', 0.75, 2.65, 1.3], [ball(0.2), '#ffd23f', 0.75, 3, 1.45], [box(0.2, 0.08, 0.2), '#ff9a3c', 0.75, 3, 1.68]],
-    glow: [],
-  },
-];
-
-// Roues de rayon 1, axe horizontal
+const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), ball = (r = 1) => new THREE.SphereGeometry(r, 16, 12), tube = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n), ring = (r, t, arc) => new THREE.TorusGeometry(r, t, 8, r < 0.4 ? 14 : 20, arc);
+const pill = (r, h) => new THREE.CapsuleGeometry(r, h, 4, r < 0.3 ? 10 : 12);
+const HALF_PI = Math.PI / 2;
 const spin = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * Math.PI * 2));
-const WHEELS = [
-  () => [[tube(1, 1, 0.7, 20), INK, 0, 0, 0, 0, 0, HALF_PI], [tube(0.55, 0.55, 0.76, 16), STEEL, 0, 0, 0, 0, 0, HALF_PI], ...spin(5, a => [box(0.8, 0.16, 0.42), INK, 0, Math.cos(a) * 0.32, Math.sin(a) * 0.32, -a, 0, 0])],
-  () => [[tube(0.92, 0.92, 0.95, 18), '#2a2622', 0, 0, 0, 0, 0, HALF_PI], [tube(0.45, 0.45, 1, 8), '#ff9a3c', 0, 0, 0, 0, 0, HALF_PI], ...spin(12, a => [box(1.05, 0.26, 0.24), '#2a2622', 0, Math.cos(a) * 0.98, Math.sin(a) * 0.98, -a, 0, 0])],
-  () => [[tube(1, 1, 0.55, 20), '#14182c', 0, 0, 0, 0, 0, HALF_PI], [tube(0.3, 0.3, 0.7, 12), STEEL, 0, 0, 0, 0, 0, HALF_PI]],
-  () => [[ring(0.88, 0.14), '#9a6335', 0, 0, 0, 0, HALF_PI, 0, 1, 1, 2.6], [tube(0.26, 0.26, 0.7, 12), '#6e4322', 0, 0, 0, 0, 0, HALF_PI], ...spin(4, a => [box(0.22, 1.7, 0.18), '#b87a45', 0, 0, 0, a / 2, 0, 0])],
-  () => [[ring(0.66, 0.38), '#d99a52', 0, 0, 0, 0, HALF_PI, 0], [ring(0.66, 0.4), '#ff8fc7', 0.09, 0, 0, 0, HALF_PI, 0, 1, 1, 0.92], [ring(0.66, 0.4), '#ff8fc7', -0.09, 0, 0, 0, HALF_PI, 0, 1, 1, 0.92], ...spin(14, a => [box(0.98, 0.07, 0.2), ['#fff', '#ffd23f', '#3fd0ff', '#5ed16a'][Math.round(a * 9) % 4], 0, Math.cos(a) * (0.6 + (Math.round(a * 7) % 3) * 0.13), Math.sin(a) * (0.6 + (Math.round(a * 7) % 3) * 0.13), a * 3, 0, 0])],
-];
-const NEON = [[ring(0.72, 0.09), '#27f5e0', 0.29, 0, 0, 0, HALF_PI, 0], [ring(0.72, 0.09), '#27f5e0', -0.29, 0, 0, 0, HALF_PI, 0], [ring(0.45, 0.06), '#ff4fd8', 0.3, 0, 0, 0, HALF_PI, 0], [ring(0.45, 0.06), '#ff4fd8', -0.3, 0, 0, 0, HALF_PI, 0]];
-
-const paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#555566', side: THREE.DoubleSide }), glowMat = new THREE.MeshBasicMaterial({ vertexColors: true }), skinMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const wheelCache = [], fineCache = [];
-const wheelGeo = i => (wheelCache[i] ||= merge(WHEELS[i]()));
-// Rugosité, métal, vernis de chaque pièce : chrome lisse, pneus mats, carrosserie vernie
-const CHROME = [0.13, 1, 0], RUBBER = [0.96, 0, 0], METAL = { [STEEL]: CHROME, '#59618a': [0.38, 0.85, 0], '#ffd23f': [0.2, 0.9, 0.3], '#e6f7ff': [0.05, 0, 1], [CREAM]: [0.3, 0, 0.8], [INK]: [0.46, 0.1, 0.35] };
-const GLOW = [-1, 0, 0];
-export const fineWheel = i => (fineCache[i] ||= weld(merge([...WHEELS[i](), ...(i === 2 ? NEON : [])], c => c === '#27f5e0' || c === '#ff4fd8' ? GLOW : (c === STEEL ? CHROME : ['#ff9a3c', '#ff8fc7'].includes(c) ? [0.25, 0.1, 0.9] : ['#9a6335', '#b87a45', '#6e4322', '#d99a52'].includes(c) ? [0.6, 0, 0.3] : RUBBER)), 0.7));
-let neonGeo = null;
 
 // ----- Tête en 3D, d'après la tenue. Rayon 1, visage vers l'avant (+z) -----
 const dome = (r, open) => new THREE.SphereGeometry(r, 22, 12, 0, Math.PI * 2, 0, Math.PI * open);
@@ -144,44 +89,29 @@ export function headParts(look) {
   return P;
 }
 
-// Le véhicule complet : { g, tilt, wheels, lean, dispose }
-// film : la carrosserie de l'image cinéma (film.js). Corps, tête et lampes ne font alors qu'une seule pièce ; les roues sont dessinées à part, toutes ensemble.
-export function buildRide(look, film = null) {
-  const pick = (list, v) => list[(v | 0) % list.length], ride = pick(RIDES, look?.ride), color = pick(COLORS, look?.rideC), jacket = look?.top===7 ? '#65734a' : pick(COLORS, look?.topC), skin = pick(SKINS, look?.skin), style = (look?.wheels | 0) % WHEELS.length;
-  const g = new THREE.Group(), tilt = new THREE.Group(); g.add(tilt); FINE = film ? 1.5 : 1; // pièces fines pour le film seulement
-  const [sy, sz] = ride.seat, arm = side => [pill(0.24, 0.95), jacket, side * 0.72, sy + 0.95, sz + 0.62, 1.15, 0, side * -0.18], hand = side => [ball(0.27), skin, side * 0.78, sy + 0.72, sz + 1.3];
-  const metal = ride.body(color), all = [...metal, [pill(0.68, 0.6), jacket, 0, sy + 0.75, sz], arm(1), arm(-1), hand(1), hand(-1)], n = metal.length, heads = film ? headParts(look).length : 0;
-  const body = new THREE.Mesh(film ? weld(merge([...all, ...headParts(look).map(q => { const m = new THREE.Matrix4().compose(new THREE.Vector3(q[2] || 0, q[3] || 0, q[4] || 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(q[5] || 0, q[6] || 0, q[7] || 0)), new THREE.Vector3(q[8] ?? 1, q[9] ?? q[8] ?? 1, q[10] ?? q[8] ?? 1)); return [(q[0].index ? q[0].toNonIndexed() : q[0]).applyMatrix4(m), q[1], 0, sy + 2.25, sz + 0.05, 0, 0, 0, 1.02]; }), ...ride.glow], (c, i) => (i >= n + 5 + heads ? GLOW : i >= n + 5 ? [0.62, 0, 0] : i >= n ? [i < n + 3 ? 0.88 : 0.6, 0, 0] : METAL[c] || [0.3, 0.3, 1])), 0.7) : merge(all), film || paintMat); body.receiveShadow = true; tilt.add(body);
-  const head = film ? null : new THREE.Mesh(merge(headParts(look)), skinMat); if (head) { head.receiveShadow = true; head.scale.setScalar(1.02); head.position.set(0, sy + 2.25, sz + 0.05); tilt.add(head); }
-  if (ride.glow.length && !film) tilt.add(new THREE.Mesh(merge(ride.glow), glowMat));
-  const wheels = ride.wheels.map(([x, y, z, r]) => {
-    const w = new THREE.Group(), roll = film ? new THREE.Group() : new THREE.Mesh(wheelGeo(style), paintMat); roll.receiveShadow = true;
-    if (style === 2 && !film) roll.add(new THREE.Mesh(neonGeo ||= merge(NEON), glowMat));
-    w.add(roll); w.position.set(x, y, z); w.scale.set(ride.wheels.length === 2 ? 0.75 : 1, r, r); tilt.add(w);
-    return { w, roll, front: z > 0, r };
-  });
-  FINE = 1; const lamps = ride.glow.filter(o => o[1] === '#fff3b0').map(o => [o[2], o[3], o[4]]);
-  return { g, tilt, wheels, head, lamps, style, lean: ride.lean, dispose() { body.geometry.dispose(); head?.geometry.dispose(); } };
-}
-
-// Petit présentoir tournant du garage
+// Petit présentoir tournant du garage, sur le téléphone : les mêmes véhicules que sur la TV, éclairés comme dans un studio
 export function showroom(canvas, look) {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch { return { set() {}, stop() {} }; }
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 0.1, 60); cam.position.set(0, 6.5, 15); cam.lookAt(0, 2.3, 0);
-  scene.add(new THREE.HemisphereLight('#ffffff', '#5b6cae', 2)); const sun = new THREE.DirectionalLight('#fff3d6', 2.4); sun.position.set(5, 9, 7); scene.add(sun);
-  const plate = new THREE.Mesh(tube(4.3, 4.5, 0.4, 40), new THREE.MeshLambertMaterial({ color: '#dcaa56' })); plate.position.y = -0.2; scene.add(plate);
-  let ride = null, raf = 0;
-  const set = l => { if (ride) { scene.remove(ride.g); ride.dispose(); } ride = buildRide(l); scene.add(ride.g); };
-  set(look);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; studio();
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 60); cam.position.set(0, 5, 12.8); cam.lookAt(0, 2.1, 0);
+  // Un studio à trois panneaux lumineux, que la peinture et le chrome reflètent
+  const env = new THREE.Scene(), lit = (w, h, x, y, z, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); }; env.background = new THREE.Color('#2b3350'); lit(9, 5, 0, 9, 1, 9); lit(3, 7, -9, 3, 3, 6); lit(3, 7, 9, 3, 2, 4); lit(30, 30, 0, -4, 0, 0.16);
+  const P = new THREE.PMREMGenerator(renderer), air = P.fromScene(env, 0.02, 0.1, 50); P.dispose(); env.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); scene.environment = air.texture;
+  const sun = new THREE.DirectionalLight('#fff3d6', 2.6); sun.position.set(5, 9, 7); scene.add(sun);
+  const plate = new THREE.Mesh(tube(3.9, 4.1, 0.3, 48), new THREE.MeshStandardMaterial({ color: '#39415c', roughness: 0.35, metalness: 0.4 })); plate.position.y = -0.15; scene.add(plate);
+  const paint = paintwork(1.6), tyre = paintwork(0); let ride = null, raf = 0, want = look, stopped = false, last = '', ready = false; // ready : les matières sont compilées, sans figer la page
+  // Les vêtements du pilote se préparent par petites étapes : le téléphone ne se fige jamais longtemps
+  const set = l => { want = l; if (!steps && !stopped) build(); }, build = () => { if (ride) { scene.remove(ride.g); ride.dispose(); } ride = buildRide(want, paint); ride.wheels.forEach(w => w.roll.add(new THREE.Mesh(roue(ride.style), tyre))); scene.add(ride.g); };
+  let steps = prepare(false); (function next() { if (stopped) return; const t = performance.now(); while (steps && performance.now() - t < 12) if (steps.next().done) { steps = null; build(); renderer.compileAsync(scene, cam).then(() => { ready = true; }); } if (steps) setTimeout(next, 0); })();
   (function frame(t) {
     raf = requestAnimationFrame(frame);
-    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
-    const a = (t || 0) / 1400 + 0.6; ride.g.rotation.y = a; ride.wheels.forEach(o => { o.roll.rotation.x += 0.06; });
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !ready) return;
+    const r = Math.min(devicePixelRatio, 2), sig = [w, h, r].join(); if (sig !== last) { last = sig; renderer.setPixelRatio(r); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    ride.g.rotation.y = (t || 0) / 1400 + 0.6; ride.wheels.forEach(o => { o.roll.rotation.x += 0.06; });
     renderer.render(scene, cam);
   })(0);
-  return { set, stop() { cancelAnimationFrame(raf); ride.dispose(); renderer.dispose(); renderer.forceContextLoss(); } };
+  return { set, stop() { stopped = true; cancelAnimationFrame(raf); ride?.dispose(); paint.dispose(); tyre.dispose(); air.dispose(); renderer.dispose(); renderer.forceContextLoss(); } };
 }
 
 // ----- Les verres du Valais, en 3D (environ 2 unités de haut) -----

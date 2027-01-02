@@ -30,7 +30,8 @@ En attendant le départ, chaque téléphone a dix boutons : danses, coups de pie
 
 ## Boire (version soirée)
 - Choix à deux camps : la minorité boit une gorgée. Je n’ai jamais : ceux qui l’ont fait boivent. Vote : le plus voté boit.
-- Autres épreuves : deux roues. Le perdant découvre ce qu’il boit, le gagnant ce qu’il gagne ou offre.
+- Autres épreuves : trois gobelets se mélangent sur la TV, le perdant choisit le sien sur son téléphone et boit ce qu’il y trouve. Le gagnant choisit un cadeau parmi trois, puis à qui l’offrir.
+- Dans les réglages, « Roues » remet les deux roues à la place.
 - Après beaucoup de gorgées, le jeu sert de l’eau.
 - À la fin, remise des prix en 3D au pied du Cervin. Le dernier finit inerte dans le sac et reçoit un gage.
 

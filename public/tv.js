@@ -68,7 +68,7 @@ net = connect(() => {
 const isCalm = () => ['lobby', 'teams', 'intro', 'reveal', 'scores', 'drinks'].includes(state?.phase); let soon = null;
 function warmKart() {
   clearTimeout(soon); if (screenTest.level === 'none') return; const map = state.kart ?? (state.phase === 'lobby' ? 0 : null); if (!isCalm() || state.phase === 'intro') return;
-  soon = setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); await (await import('/arena3d.js')).warm(isCalm); if (map !== null) (await import('/kart3d.js')).warm(map, isCalm); } catch {} }, 2500);
+  soon = setTimeout(async () => { try { await document.fonts.load('600 40px "Barlow Condensed"'); await (await import('/arena3d.js')).warm(isCalm); if (map !== null) await (await import('/kart3d.js')).warm(map, isCalm); await (await import('/podium3d.js')).warm(isCalm); } catch {} }, 2500);
 }
 const chip = p => `<li class="chip ${crewOf(p)} ${p.online ? '' : 'off'} ${p.done ? 'done' : ''}">${face(p.look)}${esc(p.name)}</li>`;
 const player = id => state.players.find(p => p.id === id) || { name: '?', look: {} };
@@ -77,7 +77,7 @@ function render() {
   const s = state; warmKart();
   const k = [s.phase, s.phase === 'teams' ? s.teams?.map(t => t.ids.join()).join('/') : '', s.idx, s.go, s.fake, s.paused, s.st?.stage, s.st?.n, s.bar?.no, s.finale?.step].join('|');
   if (s.phase === 'lobby') { resetReading(); return renderLobby(); }
-    if (k === key && ['reveal', 'scores', 'drinks', 'end'].includes(s.phase)) return drawStrip();
+    if (k === key && ['reveal', 'scores', 'drinks', 'end'].includes(s.phase)) { if (s.phase === 'drinks') trioView?.(s.bar); return drawStrip(); }
   if (k === key) { if (s.duel) return drawDuel(); if (s.jass) return JassUI.updateTv(app, s); if (s.phase === 'bet') return drawBets(); if (CREATE[s.st?.stage]) return updateCreative(); return updateDone(); }
   resetReading(); key = k; pickSong(s);
   clearInterval(clock); if (s.phase !== 'end' || s.finale?.step === 'final') stopEnd();
@@ -532,7 +532,7 @@ function pickSong(s) {
   if (s.phase === 'lobby') return jukebox('lobby');
   if (s.phase === 'scores' || s.phase === 'teams') return jukebox('scores');
   if (s.phase === 'end') { const f = s.finale?.step; return f === 'teams' ? jukebox('victoire') : f === 'podium' ? (song[0] === 'victoire' ? 0 : jukebox('podium')) : f === 'shame' ? jukebox('sante') : jukebox('generique'); }
-  if (s.phase === 'drinks') return jukebox(s.bar?.step === 'wheels' ? 'roue' : 'sante');
+  if (s.phase === 'drinks') return jukebox(['wheels', 'cups', 'gift'].includes(s.bar?.step) ? 'roue' : 'sante');
   const type = s.round?.type === 'split' ? 'dilemma' : s.round?.type === 'duel' ? (s.round.game === 'draw' ? 'cowboy' : s.round.game) : s.round?.type; if (Music.names.includes(type)) jukebox(type, type === 'kart' && s.phase !== 'play' ? { rate: 0.8 } : {});
 }
 

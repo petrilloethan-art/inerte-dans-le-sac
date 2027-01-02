@@ -16,6 +16,7 @@ const doses = new Set(), night = async (name, settings) => {
   });
   await until(() => tv.last.welcome, 'TV'); const code = tv.last.welcome.code;
   const me = client({ t: 'join', code, name: 'Solo' }, (m, c) => {
+    if (m.phase === 'drinks' && m.bar.stage === 'pick' && (m.bar.id === m.me.id || m.bar.ids?.includes(m.me.id))) c.send({ t: m.bar.step, v: 1 });
     if (m.phase === 'drinks' && m.options) c.send({ t: 'someone', id: m.options[0].id });
     if (m.phase === 'play' && !m.me.done && ['quiz', 'never', 'dilemma'].includes(m.round.type)) { answered++; c.send({ t: 'answer', v: 0 }); }
     if (m.phase === 'play' && m.st && !m.me.done) { const s = m.st.stage; c.send({ t: 'answer', v: s === 'write' ? 'Ma réponse à moi' : s === 'count' ? { y: 1, n: 2 } : s === 'choose' ? 'truth' : ['ready', 'read'].includes(s) ? 1 : m.options?.length ? m.options.at(-1).id : 0 }); }

@@ -30,6 +30,7 @@ function bot(i, hello, port) {
     if(m.t==='state' && m.phase==='play' && m.st?.stage==='pairWrite'){if(!m.me.done)c.send({t:'answer',v:['Option A '+i,'Option B '+i]});return;}
     if(m.t==='state' && m.phase==='play' && m.st?.stage==='pairVote'){assert(!m.st.author);if(!m.me.done)c.send({t:'answer',v:{n:m.st.n,choice:i%2}});return;}
     if (m.t === 'state' && m.phase !== 'play') { clearInterval(c.race); c.race = null; }
+    if (m.t === 'state' && m.phase === 'drinks' && m.bar.stage === 'pick' && (m.bar.id === m.me.id || m.bar.ids?.includes(m.me.id))) c.send({ t: m.bar.step, v: 1 });
     if (m.t === 'state' && m.phase === 'drinks' && m.bar.step === 'choose' && m.options) { assert.equal(m.bar.id, m.me.id, 'seul l’élu choisit'); c.send({ t: 'someone', id: m.options[i % m.options.length].id }); }
     if (m.t === 'state' && m.phase === 'bet' && (m.duel ? m.duel.side < 0 && m.duel.bet === null : !m.racing && m.bet === null)) c.send({ t: 'bet', v: i % 2 });
     if (m.t === 'state' && m.phase === 'play' && m.duel) {

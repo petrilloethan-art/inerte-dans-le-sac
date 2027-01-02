@@ -73,13 +73,14 @@ function showJoin(error) {
 let part = PARTS[0].id;
 function wardrobe(done) {
   const p = PARTS.find(x => x.id === part), l = profile.look, pal = p.color ? p.palette || COLORS : [];
-  garage?.stop(); garage = null;
+  const same = p.garage && garage ? $('.mirror canvas') : null; if (!same) { garage?.stop(); garage = null; } // d'un choix à l'autre, le même garage continue de tourner
   app.innerHTML = `<div class="wardrobe"><div class="mirror">${p.garage ? '<canvas></canvas>' : body(l)}</div>
     <nav class="tabs">${PARTS.map(x => `<button data-p="${x.id}" aria-pressed="${x.id === part}">${x.name}</button>`).join('')}</nav>
     <div class="swatches">${pal.map((c, i) => `<button data-c="${i}" style="--c:${c}" aria-label="Couleur ${i + 1}" aria-pressed="${(l[p.color] | 0) % pal.length === i}"></button>`).join('')}</div>
     <div class="models">${p.options.map((n, i) => `<button data-o="${i}" aria-pressed="${(l[p.id] | 0) === i}">${p.garage ? `<i>${p.icons[i]}</i><span>${n}</span>${p.notes ? `<small>${p.notes[i]}</small>` : ''}</button>` : `${avatarSVG({ ...l, [p.id]: i }, p.id === 'held' ? 'held' : ['hat', 'glasses', 'hair', 'face'].includes(p.id) ? 'head' : 'body')}<span>${n}</span></button>`}`).join('')}</div>
     <div class="foot"><button class="ghost" id="rand">🎲 Au hasard</button><button class="main" id="ok">C’est moi !</button></div></div>`;
-  if (p.garage) import('/rides.js').then(({ showroom }) => { const c = $('.mirror canvas'); if (c && !garage) garage = showroom(c, profile.look); }).catch(() => {});
+  if (same) { $('.mirror canvas').replaceWith(same); garage.set(profile.look); }
+  else if (p.garage) import('/rides.js').then(({ showroom }) => { const c = $('.mirror canvas'); if (c && !garage) garage = showroom(c, profile.look); }).catch(() => {});
   const redo = f => { const y = $('.models').scrollTop; f(); wardrobe(done); $('.models').scrollTop = y; };
   $('.tabs [aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' });
   $('.tabs').onclick = e => { const b = e.target.closest('button'); if (b) { part = b.dataset.p; wardrobe(done); } };
@@ -92,6 +93,20 @@ function wardrobe(done) {
 const answer = v => net.send({ t: 'answer', v });
 const buzz = p => navigator.vibrate?.(p);
 
+// Trois gros boutons : gobelet à gauche, au milieu, à droite, ou trois cadeaux. Redessinés une seule fois par étape.
+function pickTrio({ bar: b, remaining, elapsed }, top) {
+  const cups = b.step === 'cups', mine = cups ? b.mine : b.picked, open = b.stage === 'pick' && !Number.isInteger(mine);
+  if ($('.trio')?.dataset.no !== String(b.no)) {
+    app.innerHTML = `${top}<p class="q"></p><div class="trio ${b.step}" data-no="${b.no}">${(cups ? ['Gauche', 'Milieu', 'Droite'] : b.gifts).map((t, i) => `<button type="button" class="c${i}" data-v="${i}" disabled>${cups ? CUP : ''}<span>${esc(t)}</span></button>`).join('')}</div><div class="timer trio-time"></div>`;
+    $('.trio').onclick = e => { const x = e.target.closest('button'); if (x && !x.disabled) { net.send({ t: b.step, v: +x.dataset.v }); buzz(30); } };
+  }
+  $('.q').textContent = open ? (cups ? 'Choisis ton gobelet !' : 'Choisis ton cadeau !') : b.stage === 'mix' ? 'Suis les gobelets !' : 'Regarde la TV !';
+  document.querySelectorAll('.trio button').forEach((x, i) => { x.disabled = !open; x.classList.toggle('on', i === mine); });
+  // Le temps qui reste, juste aussi après un rechargement
+  const time = $('.trio-time'); time.innerHTML = open ? '<i></i>' : '';
+  if (open) { time.firstChild.animate([{ transform: `scaleX(${remaining / (elapsed + remaining || 1)})` }, { transform: 'scaleX(0)' }], { duration: remaining, fill: 'forwards' }); buzz([100, 60, 100]); }
+}
+
 function render() {
   const s = state, me = s.me;
   if (s.phase !== 'lobby' && !(s.phase === 'end' && panel === 'quick')) { panel = null; garage?.stop(); garage = null; }
@@ -100,7 +115,8 @@ function render() {
   if (panel === 'quick' && s.chef) return drawQuick();
   panel = null;
   if (s.phase === 'play' && s.jass && !s.paused) { if (key !== 'jass') { key = 'jass'; clearInterval(clock); drawKart = null; stopMini?.(); stopMini = null; document.body.dataset.signal = ''; app.innerHTML = ''; } return JassUI.phone(app, s, { answer, buzz, next: () => net.send({ t: 'next', seen: s.seen }) }); }
-  const k = [s.phase, s.rematch, s.replay, s.phase === 'teams' ? JSON.stringify([me.team, s.crew]) : '', s.idx, s.go, s.fake, JSON.stringify([s.bar?.no, s.finale?.step, s.drink, s.rule, s.st?.stage === 'paint' ? [s.st.stage, s.st.hero.id, s.st.word] : s.st, s.phase === 'bet' ? s.bet : 0, !!s.options]), s.duel ? [s.duel.bet, s.duel.d?.stage, s.duel.d?.n, s.duel.side >= 0 && s.duel.d?.picks[s.duel.side]].join() : '', me.done, s.chef, s.paused, s.phase === 'lobby' || s.phase === 'scores' || s.phase === 'end' ? `${me.rank}/${me.of}/${me.score}/${JSON.stringify(me.look)}` : ''].join('|');
+  const trio = s.phase === 'drinks' && ['cups', 'gift'].includes(s.bar?.step) && (s.bar.id === me.id || !!s.bar.ids?.includes(me.id)); // c'est à moi de choisir un gobelet ou un cadeau
+  const k = [s.phase, trio ? [s.bar.stage, s.bar.mine, s.bar.picked] : s.chef && s.bar?.stage, s.rematch, s.replay, s.phase === 'teams' ? JSON.stringify([me.team, s.crew]) : '', s.idx, s.go, s.fake, JSON.stringify([s.bar?.no, s.finale?.step, s.drink, s.rule, s.st?.stage === 'paint' ? [s.st.stage, s.st.hero.id, s.st.word] : s.st, s.phase === 'bet' ? s.bet : 0, !!s.options]), s.duel ? [s.duel.bet, s.duel.d?.stage, s.duel.d?.n, s.duel.side >= 0 && s.duel.d?.picks[s.duel.side]].join() : '', me.done, s.chef, s.paused, s.phase === 'lobby' || s.phase === 'scores' || s.phase === 'end' ? `${me.rank}/${me.of}/${me.score}/${JSON.stringify(me.look)}` : ''].join('|');
   if (k === key) return;
   key = k;
   clearInterval(clock);
@@ -173,6 +189,8 @@ function render() {
   else if (s.phase === 'drinks') {
     const b = s.bar || {}, mine = b.step === 'pour' && b.ids.includes(me.id), water = b.water?.includes(me.id);
     if (b.step === 'wheels') { const me2 = b.lose?.ids.includes(me.id) ? 'La roue décide de ton sort…' : b.win?.id === me.id ? 'Ta récompense tourne !' : 'Regarde la TV !'; center(me2, b.win?.id === me.id ? 'Tu as gagné la manche.' : '', `<div class="mini-wheel ${b.lose?.ids.includes(me.id) ? 'lose' : ''}"></div>${next}`); if (b.lose?.ids.includes(me.id) || b.win?.id === me.id) buzz([60, 60, 60]); }
+    else if (trio) pickTrio(s, top);
+    else if (b.step === 'cups' || b.step === 'gift') center('Regarde la TV !', '', next);
     else if (b.step === 'choose') {
       if (s.options) { app.innerHTML = `${top}<p class="q">${esc(b.title)}</p><div class="voters">${s.options.map(o => `<button data-id="${esc(o.id)}">${face(o.look)}<span>${esc(o.name)}</span></button>`).join('')}</div>`; buzz([100, 60, 100]); $('.voters').onclick = e => { const x = e.target.closest('button'); if (x) { net.send({ t: 'someone', id: x.dataset.id }); buzz(30); } }; }
       else center('Quelqu’un choisit…', 'Fais-toi tout petit.', next);

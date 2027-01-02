@@ -9,6 +9,7 @@ const until = async (f, what, ms = 25000) => { const end = Date.now() + ms; whil
 const play = (m, c) => {
   if (m.t === 'dash' && m.d.fan && m.d.trap && !m.d.end) { const l = m.d.order.filter(i => !m.d.out.includes(i) && !m.d.safe.includes(i)); if (l.length) c.send({ t: 'answer', v: { throw: l[0] } }); }
   if (m.t !== 'state') return; if (m.phase === 'bet' && m.grid && !m.racing && m.bet === null) c.send({ t: 'bet', v: 0 }); if (m.phase === 'bet' && m.duel && m.duel.side < 0 && m.duel.bet === null) c.send({ t: 'bet', v: 0 });
+  if (m.phase === 'drinks' && m.bar.stage === 'pick' && (m.bar.id === m.me.id || m.bar.ids?.includes(m.me.id))) c.send({ t: m.bar.step, v: 1 });
   if (m.phase === 'drinks' && m.bar?.step === 'choose' && m.options) c.send({ t: 'someone', id: m.options[0].id });
   if (m.phase === 'play' && m.duel?.side >= 0) { const d = m.duel.d; if (d.stage === 'pick' && d.picks[m.duel.side] === null) c.send({ t: 'answer', v: Math.random() * 3 | 0 }); if (d.stage === 'go' && d.picks[m.duel.side] === null) c.send({ t: 'answer', v: 200 + Math.random() * 300 | 0 }); }
   if (m.phase === 'play' && m.round?.type === 'reflex' && m.go && !m.me.done) c.send({ t: 'answer', v: 200 + Math.random() * 300 | 0 });

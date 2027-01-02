@@ -96,7 +96,7 @@ async function fullGame(v) {
   tv.send({ t: 'chef', id: bots[0].last.state.me.id });
   await until(() => tv.last.state.chef === bots[0].last.state.me.id, 'meneur désigné');
   bots[3].send({ t: 'start' }); bots[3].send({ t: 'settings', settings: { count: 3 } }); bots[4].ws.send('pas du json'); // sans effet
-  bots[0].send({ t: 'settings', settings: { count: 40, minis: G.minis, cats: G.cats, spicy: 3, auto: true, drink: true } });
+  bots[0].send({ t: 'settings', settings: { count: 40, minis: G.minis, cats: G.cats, spicy: 3, auto: true, drink: true, fate: 'wheels' } }); // les gobelets ont leur propre test
   tv.send({ t: 'custom', list: [{ type: 'quiz', q: 'Perso ?', choices: ['oui', 'non'], answer: 0 }, { type: 'quiz', q: 'Cassée' }] });
   await until(() => tv.last.state.customCount === 1 && tv.last.state.settings.spicy === 3, 'réglages du meneur');
   assert.equal(tv.last.state.settings.count, 40, 'seul le meneur règle');
